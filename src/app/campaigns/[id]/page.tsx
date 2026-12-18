@@ -17,6 +17,7 @@ import {
 } from "@/components/icons";
 import { brief, campaigns, getCampaign, PLATFORM_NAME, type Campaign } from "@/lib/campaigns";
 import { naira } from "@/lib/format";
+import { ownerSlug } from "@/lib/owners";
 
 export function generateStaticParams() {
   return campaigns.map((c) => ({ id: c.id }));
@@ -79,7 +80,7 @@ async function CampaignContent({ params }: { params: PageProps<"/campaigns/[id]"
 
         <div className="relative flex w-full flex-col gap-3 px-6 pt-24 pb-6 max-sm:px-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0 lg:w-[360px]">
-            <Link href="/discover" className="flex w-fit items-center rounded-[8px] bg-black/45 transition-colors hover:bg-black/55">
+            <Link href={`/b/${ownerSlug(c.owner.name)}`} className="flex w-fit items-center rounded-[8px] bg-black/45 transition-colors hover:bg-black/55">
               <span className="flex items-center gap-1.5 p-1.5">
                 <span className="flex size-4 [&>span]:size-4 [&>span]:rounded-[4px]"><OwnerAvatar c={c} ring /></span>
                 <span className="whitespace-nowrap text-xs font-medium leading-none text-white">{c.owner.name}</span>
@@ -240,7 +241,7 @@ async function CampaignContent({ params }: { params: PageProps<"/campaigns/[id]"
       <div className="pointer-events-none sticky bottom-0 z-20 px-6 pb-6 max-sm:px-4 max-sm:pb-4">
         <div className="mx-auto flex h-16 max-w-[640px] items-end justify-center">
           <Link
-            href="/discover"
+            href={`/b/${ownerSlug(c.owner.name)}`}
             className="group badge-accent pointer-events-auto relative isolate flex h-16 min-w-0 flex-1 items-center gap-3 rounded-full p-3 shadow-[0_4px_12px_rgba(0,0,0,0.12)] outline-none transition-transform duration-200 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <span className="relative flex size-10 shrink-0 [&>span]:size-10 [&>span]:rounded-full">

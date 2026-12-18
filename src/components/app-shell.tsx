@@ -79,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isActive = (href: string) => href === activeHref;
 
   // Sign-up, log-in and onboarding are full-screen flows without the sidebar
-  if (/^\/(signup|login|onboarding)(\/|$)/.test(pathname)) {
+  if (pathname === "/" || /^\/(signup|login|onboarding|b|creators)(\/|$)/.test(pathname)) {
     return <div className="min-h-screen bg-page-bg text-page-text">{children}</div>;
   }
 
