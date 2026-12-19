@@ -20,8 +20,10 @@ export type Campaign = {
   fastReview: boolean;
   /** Clipping (cut existing footage) or UGC (make original content) */
   format?: "clipping" | "ugc";
-  /** Placeholder thumbnail colours until real uploads exist */
+  /** Fallback thumbnail colours, used when there is no cover image */
   thumb: [string, string];
+  /** Cover image the brand uploaded (URL) */
+  cover?: string;
 };
 
 // Mock data until Supabase is wired up. Names are invented.

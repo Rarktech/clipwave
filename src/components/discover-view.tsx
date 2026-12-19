@@ -7,7 +7,7 @@ import { CampaignCard, RankedTile } from "@/components/campaign-card";
 import { CampaignRow } from "@/components/campaign-row";
 import { FeaturedCarousel } from "@/components/featured-carousel";
 import { TopClips } from "@/components/top-clips";
-import { PlatformIcon, TelegramIcon } from "@/components/icons";
+import { PlatformIcon, SearchIcon, TelegramIcon, XIcon } from "@/components/icons";
 
 type Row = { id: string; title: string; subtitle?: string; items: Campaign[] };
 type Format = "all" | "clipping" | "ugc";
@@ -29,6 +29,7 @@ export function DiscoverView({ featured, top10, rows }: { featured: Campaign[]; 
   const [format, setFormat] = useState<Format>("all");
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [fastOnly, setFastOnly] = useState(false);
+  const [q, setQ] = useState("");
 
   const keep = (c: Campaign) =>
     (format === "all" || (c.format ?? "clipping") === format) &&
@@ -46,6 +47,13 @@ export function DiscoverView({ featured, top10, rows }: { featured: Campaign[]; 
 
   const activeFilters = platforms.length + (fastOnly ? 1 : 0);
 
+  // Search runs over every campaign on the page (each appears once)
+  const term = q.trim().toLowerCase();
+  const all = [...new Map([...featured, ...top10, ...rows.flatMap((r) => r.items)].map((c) => [c.id, c])).values()];
+  const results = term
+    ? all.filter((c) => keep(c) && [c.title, c.owner.name, c.category, ...c.platforms].some((t) => t.toLowerCase().includes(term)))
+    : [];
+
   return (
     <>
       {/* Mobile only: type tabs + Filters (desktop keeps the full feed) */}
@@ -60,6 +68,27 @@ export function DiscoverView({ featured, top10, rows }: { featured: Campaign[]; 
         />
       </div>
 
+      <SearchBar value={q} onChange={setQ} />
+
+      {term ? (
+        <section aria-live="polite" className="px-6 pt-2 pb-10 max-md:px-4">
+          <p className="mb-4 text-[13px] text-page-text-muted">
+            {results.length === 0 ? "No campaigns" : `${results.length} campaign${results.length === 1 ? "" : "s"}`} for “{q.trim()}”
+          </p>
+          {results.length > 0 ? (
+            <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2 min-[768px]:grid-cols-1 min-[900px]:grid-cols-2 min-[1200px]:grid-cols-3">
+              {results.map((c) => <CampaignCard key={c.id} c={c} fluid />)}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2 rounded-2xl bg-fg/[0.03] px-6 py-10 text-center">
+              <p className="text-[15px] font-semibold text-page-text tracking-display">Nothing matches that search</p>
+              <p className="text-[13px] text-page-text-muted">Try a brand name, a category like Music or Comedy, or a platform.</p>
+              <button onClick={() => setQ("")} className="mt-2 h-9 rounded-full bg-inverse px-4 text-sm font-semibold text-inverse-text active:scale-[0.97]">Clear search</button>
+            </div>
+          )}
+        </section>
+      ) : (
+      <>
       <ConnectBanner />
 
       <FeaturedCarousel items={featured} />
@@ -86,7 +115,52 @@ export function DiscoverView({ featured, top10, rows }: { featured: Campaign[]; 
           </button>
         </div>
       )}
+      </>
+      )}
     </>
+  );
+}
+
+/* ---------- Search box at the top of the feed ---------- */
+
+function SearchBar({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const box = useRef<HTMLInputElement>(null);
+  // "/" jumps to the search box, like most search pages
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key === "/" && !e.metaKey && !e.ctrlKey && !t.closest("input, textarea, [contenteditable=true]")) {
+        e.preventDefault();
+        box.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className="px-6 pt-3 pb-4 max-md:px-4 max-md:pt-1">
+      <label className="group flex h-11 w-full items-center gap-2.5 rounded-full bg-fg/[0.05] ps-4 pe-1.5 shadow-[inset_0_0_0_0.5px_color-mix(in_oklab,var(--fg)_8%,transparent)] transition-[background-color,box-shadow] focus-within:bg-fg/[0.07] focus-within:shadow-[inset_0_0_0_1.5px_var(--color-accent)]">
+        <SearchIcon className="size-4 shrink-0 text-page-text-muted group-focus-within:text-page-text" />
+        <input
+          ref={box}
+          type="search"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape") { onChange(""); e.currentTarget.blur(); } }}
+          placeholder="Search campaigns, brands or categories"
+          aria-label="Search campaigns"
+          className="min-w-0 flex-1 bg-transparent text-sm text-page-text outline-none placeholder:text-page-text-muted pointer-coarse:text-base [&::-webkit-search-cancel-button]:hidden"
+        />
+        {value ? (
+          <button type="button" onClick={() => { onChange(""); box.current?.focus(); }} aria-label="Clear search" className="grid size-8 place-items-center rounded-full text-page-text-muted transition-colors hover:bg-fg/[0.07] hover:text-page-text">
+            <XIcon className="size-4" />
+          </button>
+        ) : (
+          <kbd className="me-1.5 rounded-md bg-fg/[0.06] px-1.5 py-0.5 font-sans text-[11px] text-page-text-muted max-md:hidden">/</kbd>
+        )}
+      </label>
+    </div>
   );
 }
 

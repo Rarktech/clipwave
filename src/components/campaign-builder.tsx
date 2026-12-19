@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CampaignCard } from "@/components/campaign-card";
 import { Card, Field, MoneyInput, btn, inputCls } from "@/components/brand-ui";
 import { DatePicker, Select, prettyDate } from "@/components/pickers";
@@ -38,6 +38,7 @@ export function CampaignBuilder() {
   const [method, setMethod] = useState<"wallet" | "card" | "transfer" | "ussd">("wallet");
   const [rulesOk, setRulesOk] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [cover, setCover] = useState<Cover | null>(null);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 
   const errors = useMemo(() => {
@@ -76,7 +77,7 @@ export function CampaignBuilder() {
   const preview: Campaign = {
     id: "preview", title: d.title || "Your campaign title", owner: { name: business.name, verified: business.verified, hue: business.hue },
     category: d.category, daysLive: 0, platforms: d.platforms.length ? d.platforms : ["tiktok"], rate: { kind: "fixed", perK: d.rate || 0 },
-    budget: d.budget, paid: 0, creators: 0, minViewsToPay: d.minViews, fastReview: d.autoApprove, format: d.type === "ugc" ? "ugc" : "clipping", thumb: THUMBS[d.thumb],
+    budget: d.budget, paid: 0, creators: 0, minViewsToPay: d.minViews, fastReview: d.autoApprove, format: d.type === "ugc" ? "ugc" : "clipping", thumb: THUMBS[d.thumb], cover: cover?.url,
   };
   const estViews = d.rate ? (d.budget / d.rate) * 1000 : 0;
   const walletShort = business.wallet < d.budget;
@@ -160,16 +161,7 @@ export function CampaignBuilder() {
                 </div>
                 {err("platforms") && <p data-field-error className="mt-1.5 text-xs text-[#dc2626] dark:text-[#f87171]">{err("platforms")}</p>}
               </fieldset>
-              <fieldset>
-                <legend className="mb-1.5 text-[13px] font-medium text-page-text">Card colour</legend>
-                <div className="flex gap-2">
-                  {THUMBS.map((t, i) => (
-                    <button key={i} type="button" aria-label={`Colour ${i + 1}`} aria-pressed={d.thumb === i} onClick={() => set("thumb", i)}
-                      className={`size-8 rounded-full ring-offset-2 ring-offset-card-bg ${d.thumb === i ? "ring-2 ring-accent" : ""}`}
-                      style={{ background: `linear-gradient(135deg, ${t[0]}, ${t[1]})` }} />
-                  ))}
-                </div>
-              </fieldset>
+              <CoverUpload value={cover} onChange={setCover} />
             </>
           )}
 
@@ -355,5 +347,63 @@ function PayOption({ id, method, setMethod, title, sub, disabled }: { id: Method
         <span className="text-xs text-page-text-muted">{sub}</span>
       </span>
     </label>
+  );
+}
+
+/* ---------- Cover image: drop or pick a picture for the campaign card and page ---------- */
+
+type Cover = { url: string; name: string };
+const COVER_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const COVER_MAX = 5 * 1024 * 1024;
+
+function CoverUpload({ value, onChange }: { value: Cover | null; onChange: (c: Cover | null) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Free the browser's copy of the old picture when it is replaced or the builder closes
+  useEffect(() => () => { if (value) URL.revokeObjectURL(value.url); }, [value]);
+
+  const take = (file: File | undefined) => {
+    if (!file) return;
+    if (!COVER_TYPES.includes(file.type)) return setError("Use a JPG, PNG or WebP image.");
+    if (file.size > COVER_MAX) return setError("That image is over 5 MB. Try a smaller one.");
+    setError(null);
+    onChange({ url: URL.createObjectURL(file), name: file.name });
+  };
+
+  return (
+    <div>
+      <p className="mb-1.5 text-[13px] font-medium text-page-text">Cover image</p>
+      <input ref={input} type="file" accept={COVER_TYPES.join(",")} className="sr-only" tabIndex={-1} aria-hidden
+        onChange={(e) => { take(e.target.files?.[0]); e.target.value = ""; }} />
+      {value ? (
+        <div className="flex items-center gap-3 rounded-2xl bg-fg/[0.04] p-2.5">
+          <span className="h-[66px] w-[150px] shrink-0 rounded-xl bg-thumb-bg" style={{ background: `center / cover no-repeat url("${value.url}")` }} />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-sm font-medium text-page-text">{value.name}</span>
+            <span className="text-xs text-page-text-muted">Shown on your campaign card and page</span>
+          </span>
+          <span className="flex shrink-0 gap-1.5 max-sm:flex-col">
+            <button type="button" onClick={() => input.current?.click()} className="h-8 rounded-full bg-fg/[0.07] px-3 text-[13px] font-semibold text-page-text transition-colors hover:bg-fg/10">Replace</button>
+            <button type="button" onClick={() => onChange(null)} aria-label="Remove cover image" className="grid size-8 place-items-center rounded-full text-page-text-muted transition-colors hover:bg-fg/[0.07] hover:text-page-text max-sm:w-full"><XIcon className="size-4" /></button>
+          </span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => input.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files?.[0]); }}
+          className={`flex w-full flex-col items-center gap-2 rounded-2xl border border-dashed px-4 py-6 text-center transition-colors ${over ? "border-accent bg-accent/[0.06]" : "border-fg/15 bg-fg/[0.02] hover:border-fg/30 hover:bg-fg/[0.04]"}`}
+        >
+          <span className="grid size-10 place-items-center rounded-full bg-accent/12 text-accent-700 dark:text-accent-400"><UploadIcon className="size-5" /></span>
+          <span className="text-sm font-semibold text-page-text">Drop an image here or <span className="text-accent-700 dark:text-accent-400">browse</span></span>
+          <span className="text-xs text-page-text-muted">Landscape works best, at least 1200 × 600. JPG, PNG or WebP, up to 5 MB.</span>
+        </button>
+      )}
+      {error && <p data-field-error className="mt-1.5 text-xs text-[#dc2626] dark:text-[#f87171]">{error}</p>}
+    </div>
   );
 }

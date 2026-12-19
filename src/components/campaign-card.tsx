@@ -15,8 +15,10 @@ export function rateText(r: Rate) {
   return `Up to ${naira(Math.max(r.nigeriaPerK, r.restPerK))}`;
 }
 
+/** CSS background for a campaign's thumbnail: the uploaded cover if there is one, else its colours. */
 export function thumbBg(c: Campaign) {
-  return `linear-gradient(135deg, ${c.thumb[0]} 0%, ${c.thumb[1]} 100%)`;
+  const colours = `linear-gradient(135deg, ${c.thumb[0]} 0%, ${c.thumb[1]} 100%)`;
+  return c.cover ? `center / cover no-repeat url("${c.cover.replace(/"/g, "%22")}"), ${colours}` : colours;
 }
 
 export function OwnerAvatar({ c, ring }: { c: Campaign; ring?: boolean }) {
@@ -56,9 +58,9 @@ const FILL = {
 
 /**
  * Campaign card used everywhere: Discover, the creator page, brand pages, the builder preview and "Your campaigns".
- * `hidden` marks marquee copies. `joinedDaysAgo` turns it into the joined version, which fills its grid cell.
+ * `hidden` marks marquee copies. `joinedDaysAgo` turns it into the joined version. Joined and `fluid` cards fill their grid cell.
  */
-export function CampaignCard({ c, hidden = false, joinedDaysAgo }: { c: Campaign; hidden?: boolean; joinedDaysAgo?: number }) {
+export function CampaignCard({ c, hidden = false, joinedDaysAgo, fluid = false }: { c: Campaign; hidden?: boolean; joinedDaysAgo?: number; fluid?: boolean }) {
   const joined = joinedDaysAgo !== undefined;
   const pct = c.budget > 0 ? Math.min(100, (c.paid / c.budget) * 100) : 0;
   const left = Math.max(0, c.budget - c.paid);
@@ -69,7 +71,7 @@ export function CampaignCard({ c, hidden = false, joinedDaysAgo }: { c: Campaign
       aria-hidden={hidden || undefined}
       tabIndex={hidden ? -1 : undefined}
       aria-label={hidden ? undefined : `${c.title} by ${c.owner.name}`}
-      className={`group relative block shrink-0 rounded-[24px] p-px transition-[translate] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent motion-reduce:hover:translate-y-0 ${joined ? "w-full" : "w-[300px] max-sm:w-[264px]"}`}
+      className={`group relative block shrink-0 rounded-[24px] p-px transition-[translate] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:-translate-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent motion-reduce:hover:translate-y-0 ${joined || fluid ? "w-full" : "w-[300px] max-sm:w-[264px]"}`}
       style={{ background: `linear-gradient(165deg, hsl(${h} 80% 60% / 0.45), rgba(127,127,127,0.14) 38%, rgba(127,127,127,0.08) 70%, rgba(0,153,97,0.3))` }}
     >
       {/* Soft glow in the brand's own colour, only under this card */}
@@ -81,7 +83,7 @@ export function CampaignCard({ c, hidden = false, joinedDaysAgo }: { c: Campaign
       <div className="relative h-full overflow-hidden rounded-[23px] bg-card-bg shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
         <div className="relative m-1.5 h-[132px] overflow-hidden rounded-[18px]">
           <span aria-hidden className="absolute inset-0 transition-[scale] duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:scale-[1.06]" style={{ background: thumbBg(c) }} />
-          <span aria-hidden className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.18)_1px,transparent_1px)] [background-size:14px_14px] [mask-image:linear-gradient(160deg,#000,transparent_65%)]" />
+          {!c.cover && <span aria-hidden className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.18)_1px,transparent_1px)] [background-size:14px_14px] [mask-image:linear-gradient(160deg,#000,transparent_65%)]" />}
           <span aria-hidden className="absolute inset-0 bg-[linear-gradient(180deg,transparent_40%,rgba(0,0,0,0.45))]" />
           {joined ? (
             <span className="absolute start-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/45 py-1 ps-1.5 pe-2.5 text-[11px] font-semibold text-white backdrop-blur-md">
