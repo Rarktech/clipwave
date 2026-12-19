@@ -50,6 +50,8 @@ export type Submission = {
   status: SubmissionStatus;
   kind: "clip" | "retainer";
   note?: string;
+  /** Appeal on a rejected clip, if the creator opened one */
+  appeal?: { status: "open" | "upheld" | "denied"; resolution: string | null };
 };
 
 // Mock submissions until Supabase is wired up

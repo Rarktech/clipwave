@@ -6,14 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { BRAND_NAME } from "@/lib/brand";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
 import { AccountMenu } from "@/components/account-menu";
+import { NotificationBell } from "@/components/notification-bell";
 import { useMe } from "@/lib/use-me";
 import { nameOf } from "@/lib/me-types";
 import { business } from "@/lib/owner";
 import { nairaFull } from "@/lib/format";
 import {
   ArrowRightIcon, BagIcon, BanknoteIcon, ChartIcon, CompassIcon, FilmIcon, GearIcon,
-  ChevronDownIcon, HelpIcon, HomeIcon, InfoIcon, MegaphoneIcon, PanelIcon, PencilIcon,
-  BuildingIcon, InboxIcon, PlusIcon, WalletIcon,
+  ChevronDownIcon, HelpIcon, HomeIcon, MegaphoneIcon, PanelIcon, PencilIcon,
+  BuildingIcon, InboxIcon, PlusIcon, WalletIcon, ShieldIcon, FlagIcon, ChatIcon, TelegramIcon,
 } from "@/components/icons";
 
 const groups = [
@@ -52,6 +53,21 @@ const brandGroups = [
   ] },
 ];
 
+/** Platform moderation (everything under /admin, admins only) */
+const adminGroups = [
+  { label: "Admin", items: [
+    { name: "Overview", href: "/admin", Icon: ShieldIcon },
+    { name: "Campaigns", href: "/admin/campaigns", Icon: MegaphoneIcon },
+    { name: "Brands", href: "/admin/brands", Icon: BuildingIcon },
+    { name: "Clips", href: "/admin/clips", Icon: FlagIcon },
+    { name: "Appeals", href: "/admin/disputes", Icon: ChatIcon },
+  ] },
+  { label: "Back to", items: [
+    { name: "Creator app", href: "/home", Icon: HomeIcon },
+    { name: "Brand app", href: "/brand", Icon: InboxIcon },
+  ] },
+];
+
 /** Most specific nav item that matches the path */
 const matchNav = (nav: typeof groups, path: string) =>
   nav.flatMap((g) => g.items).filter((i) => path === i.href || path.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
@@ -76,7 +92,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
   const brand = pathname === "/brand" || pathname.startsWith("/brand/");
   const me = useMe();
-  const nav = brand ? brandGroups : groups;
+  const admin = pathname === "/admin" || pathname.startsWith("/admin/");
+  const nav = admin ? adminGroups : brand ? brandGroups : groups;
   // Only the most specific matching item is active ("/brand" must not light up on "/brand/wallet")
   const activeHref = matchNav(nav, pathname)?.href;
   const isActive = (href: string) => href === activeHref;
@@ -140,7 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {BRAND_NAME[0]}
             </span>
             <span className="font-semibold text-page-text tracking-display">{BRAND_NAME}</span>
-            {brand && <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-accent-700 dark:text-accent-400">Business</span>}
+            {(brand || admin) && <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-accent-700 dark:text-accent-400">{admin ? "Admin" : "Business"}</span>}
           </Link>
           <button
             aria-label="Collapse sidebar"
@@ -190,24 +207,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Alerts promo: WhatsApp / Telegram instead of the reference's Discord card */}
-        <div className={`p-3 pt-1 [@media(max-height:500px)]:hidden ${brand ? "hidden" : ""}`}>
-          <button className="relative flex h-[255px] w-full flex-col justify-end overflow-clip rounded-[12px] border-3 border-black text-start shadow-[0_17px_17px_rgba(0,0,0,0.08),0_4px_9px_rgba(0,0,0,0.09)]" style={{ background: "#171717" }}>
+        {/* Alerts promo: points to Telegram + email settings */}
+        <div className={`p-3 pt-1 [@media(max-height:500px)]:hidden ${brand || admin ? "hidden" : ""}`}>
+          <Link href="/settings#notifications" onClick={() => setMobileOpen(false)} className="relative flex h-[255px] w-full flex-col justify-end overflow-clip rounded-[12px] border-3 border-black text-start shadow-[0_17px_17px_rgba(0,0,0,0.08),0_4px_9px_rgba(0,0,0,0.09)] transition-transform active:scale-[0.99]" style={{ background: "#171717" }}>
             <div className="absolute inset-x-0 top-[17px] h-[131px] bg-gradient-to-b from-transparent to-white/10 opacity-40" />
             <div className="absolute top-[34px] left-1/2 flex -translate-x-1/2 gap-6">
-              <span className="grid size-[74px] place-items-center rounded-[20px] bg-[#25d366] text-3xl text-white shadow-lg">✆</span>
+              <span className="grid size-[74px] place-items-center rounded-[20px] bg-[#229ED9] text-white shadow-lg"><TelegramIcon className="size-9" /></span>
               <span className="badge-accent grid size-[74px] place-items-center rounded-[20px] text-3xl font-bold text-white">{BRAND_NAME[0]}</span>
             </div>
             <div className="relative flex w-full flex-col gap-2 bg-[#030303] p-4 text-white">
               <div className="flex flex-col gap-[5px]">
-                <p className="text-sm font-medium leading-none tracking-display">Get alerts on WhatsApp</p>
-                <p className="w-[170px] text-xs leading-[1.3] opacity-50">New campaigns and payout pings, straight to your phone.</p>
+                <p className="text-sm font-medium leading-none tracking-display">Get alerts on Telegram</p>
+                <p className="w-[180px] text-xs leading-[1.3] opacity-50">New campaigns, clip reviews and payouts, straight to your phone.</p>
               </div>
               <p className="flex items-center gap-[5px] text-xs font-medium opacity-80">
-                Connect WhatsApp or Telegram <ArrowRightIcon className="size-2.5" />
+                Set up alerts <ArrowRightIcon className="size-2.5" />
               </p>
             </div>
-          </button>
+          </Link>
         </div>
       </aside>
 
@@ -246,14 +263,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   Payout questions
                 </Link>
               )}
-              <button aria-label="Finding campaigns (unread)" className="relative flex size-9 items-center justify-center rounded-full bg-fg/[0.06] text-page-text hover:bg-fg/10">
-                <InfoIcon className="size-[18px]" />
-                <span aria-hidden className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-accent ring-2 ring-page-bg" />
-              </button>
+              {me && <NotificationBell userId={me.id} />}
               {me === null ? (
                 <Link href="/login" className="flex h-9 items-center rounded-full bg-page-text px-4 text-[13px] font-medium text-page-bg transition-opacity hover:opacity-90">Log in</Link>
               ) : (
-                <AccountMenu username={brand ? me?.brand?.name ?? business.name : me ? me.profile?.username ?? nameOf(me) : ""} avatar={me?.profile?.avatar_url ? `center / cover no-repeat url("${me.profile.avatar_url}")` : avatarFallback} brand={brand} />
+                <AccountMenu username={brand ? me?.brand?.name ?? business.name : me ? me.profile?.username ?? nameOf(me) : ""} avatar={me?.profile?.avatar_url ? `center / cover no-repeat url("${me.profile.avatar_url}")` : avatarFallback} brand={brand} admin={me?.profile?.role === "admin"} />
               )}
             </div>
           </div>

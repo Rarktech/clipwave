@@ -52,7 +52,12 @@ export async function getMySubmissions(): Promise<Submission[]> {
   const { data } = await sb.from("submissions").select("id, platform, post_url, status, reject_reason, views, created_at, campaigns!inner(slug)")
     .order("created_at", { ascending: false }).returns<SubRow[]>();
   const rows = data ?? [];
-  const bySlug = await campaignsBySlug(rows.map((r) => r.campaigns.slug));
+  const [bySlug, disputes] = await Promise.all([
+    campaignsBySlug(rows.map((r) => r.campaigns.slug)),
+    sb.from("disputes").select("submission_id, status, resolution, created_at").order("created_at")
+      .returns<{ submission_id: string; status: "open" | "upheld" | "denied"; resolution: string | null }[]>(),
+  ]);
+  const appeals = new Map((disputes.data ?? []).map((d) => [d.submission_id, { status: d.status, resolution: d.resolution }]));
   const now = Date.now();
   return rows.flatMap((r) => {
     const campaign = bySlug.get(r.campaigns.slug);
@@ -69,6 +74,7 @@ export async function getMySubmissions(): Promise<Submission[]> {
       status: r.status === "flagged" ? "pending" : r.status,
       kind: "clip" as const,
       note: r.reject_reason ?? undefined,
+      appeal: appeals.get(r.id),
     }];
   });
 }

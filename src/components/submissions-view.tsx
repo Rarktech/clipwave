@@ -1,7 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Dialog } from "@/components/brand-ui";
+import { btn, inputCls } from "@/components/brand-styles";
+import { appealClip } from "@/app/campaigns/actions";
 import { OwnerAvatar, thumbBg } from "@/components/campaign-card";
 import { ChevronDownIcon, EyeIcon, FilmIcon, PlatformIcon } from "@/components/icons";
 import { Segments } from "@/components/segments";
@@ -144,7 +148,8 @@ function Row({ s }: { s: Submission }) {
           <span className="flex size-4 shrink-0 [&>span]:size-4"><OwnerAvatar c={c} /></span>
           <span className="truncate">{c.title}</span>
         </Link>
-        {s.note && <p className="text-xs text-[#f87171]">{s.note}</p>}
+        {s.note && <p className="text-xs text-[#dc2626] dark:text-[#f87171]">{s.note}</p>}
+        {s.status === "rejected" && <Appeal s={s} />}
       </div>
       <div className="flex shrink-0 items-center gap-4 text-end max-sm:w-full max-sm:justify-between max-sm:ps-[60px]">
         <span className="flex items-center gap-1 text-[13px] font-medium text-page-text-muted">
@@ -155,5 +160,53 @@ function Row({ s }: { s: Submission }) {
         <span className="w-12 text-xs text-page-text-muted">{s.daysAgo === 0 ? "Today" : `${s.daysAgo}d ago`}</span>
       </div>
     </div>
+  );
+}
+
+/** Appeal state and button for a rejected clip (one appeal per clip). */
+function Appeal({ s }: { s: Submission }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+
+  if (s.appeal?.status === "open") return <p className="text-xs text-page-text-muted">Appeal sent. We usually reply within 2 working days.</p>;
+  if (s.appeal?.status === "denied") return <p className="text-xs text-page-text-muted">Appeal turned down{s.appeal.resolution ? `: ${s.appeal.resolution}` : "."}</p>;
+  if (s.appeal) return null;
+
+  const send = () => start(async () => {
+    setError(null);
+    const r = await appealClip(s.id, text);
+    if (r.error) setError(r.error);
+    else { setOpen(false); router.refresh(); }
+  });
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="w-fit text-xs font-semibold text-accent-700 hover:underline dark:text-accent-400">Appeal this decision</button>
+      <Dialog
+        open={open}
+        onClose={() => !busy && setOpen(false)}
+        title="Appeal this rejection"
+        footer={
+          <>
+            <button type="button" onClick={() => setOpen(false)} disabled={busy} className={btn.secondary}>Cancel</button>
+            <button type="button" onClick={send} disabled={busy || text.trim().length < 10} className={btn.primary}>{busy ? "Sending…" : "Send appeal"}</button>
+          </>
+        }
+      >
+        <p className="mb-3 text-[13px] leading-relaxed text-page-text-muted">
+          The Clipwave team will look at your clip and the brand&apos;s reason. You can appeal each clip once, and the decision is final.
+        </p>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-medium text-page-text">Why should this clip be approved?</span>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={1000}
+            placeholder="e.g. The product is shown at 0:12 and the hashtag is in the caption."
+            className={`${inputCls} h-auto resize-none py-2.5 leading-relaxed`} />
+        </label>
+        {error && <p role="alert" className="mt-2 text-xs text-[#dc2626] dark:text-[#f87171]">{error}</p>}
+      </Dialog>
+    </>
   );
 }

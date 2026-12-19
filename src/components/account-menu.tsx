@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { TelegramIcon } from "@/components/icons";
+import { ShieldIcon, TelegramIcon } from "@/components/icons";
 import { applyTheme, readTheme, type ThemePref } from "@/lib/theme";
 import { hasBrand, readAccount } from "@/lib/account";
 import { signOut } from "@/lib/auth-client";
@@ -42,7 +42,7 @@ const label = "text-sm font-normal text-page-text tracking-display";
 const iconBox = "flex size-4 shrink-0 items-center justify-center";
 
 /** Avatar button + account dropdown (header, top right). */
-export function AccountMenu({ username, avatar, brand = false }: { username: string; avatar: string; brand?: boolean }) {
+export function AccountMenu({ username, avatar, brand = false, admin = false }: { username: string; avatar: string; brand?: boolean; admin?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Panel>("main");
@@ -130,6 +130,11 @@ export function AccountMenu({ username, avatar, brand = false }: { username: str
               <Link role="menuitem" href={brand ? "/home" : needsBrand ? "/onboarding/brand" : "/brand"} onMouseEnter={track} onClick={close} className={row}>
                 <span className={iconBox}><SwitchGlyph /></span><span className={`${label} whitespace-nowrap`}>{brand ? "Switch to creator" : needsBrand ? "Add a brand account" : "Switch to brand"}</span>
               </Link>
+              {admin && (
+                <Link role="menuitem" href="/admin" onMouseEnter={track} onClick={close} className={row}>
+                  <span className={iconBox}><ShieldIcon className="size-4" /></span><span className={label}>Admin</span>
+                </Link>
+              )}
               <button role="menuitem" type="button" onMouseEnter={track} onClick={() => go("theme")} className={`${row} justify-between`}>
                 <span className="flex items-center gap-2"><span className={iconBox}><MoonGlyph /></span><span className={label}>Theme</span></span>
                 <span className="flex items-center gap-1.5"><span className="text-xs text-page-text-muted tracking-display">{THEMES.find((t) => t.value === theme)?.label}</span><Chevron /></span>

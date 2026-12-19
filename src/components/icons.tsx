@@ -99,6 +99,9 @@ export const DotsIcon = (p: P) => (
     <circle cx="8" cy="3" r="1.25" /><circle cx="8" cy="8" r="1.25" /><circle cx="8" cy="13" r="1.25" />
   </svg>
 );
+export const ShieldIcon = (p: P) => S(p, <><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z" /><path d="m9 12 2 2 4-4" /></>);
+export const BellIcon = (p: P) => S(p, <><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 6 2 7H4c.5-1 2-3 2-7Z" /><path d="M10 20a2 2 0 0 0 4 0" /></>);
+export const FlagIcon = (p: P) => S(p, <><path d="M5 21V4" /><path d="M5 4h11l-2 4 2 4H5" /></>);
 export const SearchIcon = (p: P) => S(p, <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m20 20-4.5-4.5" /></>);
 export const LockIcon = (p: P) => S(p, <><rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></>);
 export const ImagesIcon = (p: P) => S(p, <><rect x="3" y="5" width="15" height="13" rx="2.5" /><path d="m3 15 4-4 4 4 2-2 5 5" /><path d="M7 2.5h11.5A2.5 2.5 0 0 1 21 5v10" /></>);

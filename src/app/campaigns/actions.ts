@@ -1,6 +1,6 @@
 "use server";
 
-import { updateTag } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { serverClient } from "@/lib/supabase/server";
 import { parseClipUrl } from "@/lib/clip-url";
 import { PLATFORM_NAME, type Platform } from "@/lib/campaigns";
@@ -53,4 +53,15 @@ export async function submitClip(slug: string, link: string): Promise<Result> {
   if (error) return { ok: false, error: error.code === "23505" ? "That post has already been submitted." : "Couldn't submit. Please try again." };
   updateTag("campaigns");
   return { ok: true };
+}
+
+/** Appeal a rejected clip. The database checks it is the caller's own rejected clip and allows one appeal. */
+export async function appealClip(submissionId: string, reason: string): Promise<{ error?: string }> {
+  const sb = await serverClient();
+  const { data } = await sb.auth.getUser();
+  if (!data.user) return { error: "Log in to appeal." };
+  const { error } = await sb.rpc("open_dispute", { p_submission: submissionId, p_reason: reason });
+  if (error) return { error: error.message || "Couldn't send your appeal. Please try again." };
+  revalidatePath("/submissions");
+  return {};
 }

@@ -3,6 +3,7 @@ export type MyProfile = {
   username: string | null;
   display_name: string | null;
   account_type: "creator" | "brand" | "both" | null;
+  role: "clipper" | "brand" | "admin";
   language: string | null;
   bio: string | null;
   avatar_url: string | null;
@@ -18,7 +19,7 @@ export type Me = {
   brand: { slug: string; name: string } | null;
 };
 
-export const PROFILE_COLS = "id, username, display_name, account_type, language, bio, avatar_url, show_on_leaderboards, claimed_socials";
+export const PROFILE_COLS = "id, username, display_name, account_type, role, language, bio, avatar_url, show_on_leaderboards, claimed_socials";
 
 /** Short name to show for the user. */
 export const nameOf = (me: Me | null) => me?.profile?.display_name || me?.profile?.username || me?.email.split("@")[0] || "";

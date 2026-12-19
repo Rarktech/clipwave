@@ -17,8 +17,19 @@ const avatarBg =
   "radial-gradient(52% 52% at 16% 65%, #a855f7 0%, #a855f700 100%), radial-gradient(58% 58% at 72% 24%, #5f8af4 0%, #5f8af400 100%), radial-gradient(60% 60% at 51% 84%, #fcc43b 0%, #fcc43b00 100%), #7c3aed";
 
 export function SettingsView() {
-  const [tab, setTab] = useState<Tab>("profile");
+  const [tab, setTabState] = useState<Tab>("profile");
   const me = useMe();
+  // Links like /settings#notifications open that tab
+  useEffect(() => {
+    const fromHash = () => {
+      const h = location.hash.slice(1);
+      if (h === "profile" || h === "accounts" || h === "notifications") setTabState(h);
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
+  const setTab = (t: Tab) => { setTabState(t); history.replaceState(null, "", `#${t}`); };
   return (
     <div className="flex flex-col gap-4 px-4 py-4 tracking-display sm:px-5">
       <div className="scrollbar-hide min-w-0 overflow-x-auto">
@@ -41,7 +52,7 @@ export function SettingsView() {
           {tab === "accounts" && <Accounts me={me} />}
         </>
       )}
-      {tab === "notifications" && <Notifications />}
+      {tab === "notifications" && (me ? <Notifications me={me} /> : me === null ? <p className="text-sm text-page-text-muted">Log in to choose your notifications.</p> : null)}
     </div>
   );
 }
@@ -233,27 +244,125 @@ function Accounts({ me }: { me: Me }) {
   );
 }
 
-const NOTES = [
-  ["New campaigns", "When a brand launches a campaign that fits your niche"],
-  ["Clip reviewed", "When a clip is approved or rejected"],
-  ["Payouts", "When naira lands in your balance or bank"],
-  ["Budget running low", "When a campaign you joined is close to its budget"],
-  ["Product news", "Occasional updates about new features"],
+type Prefs = { email: boolean; telegram: boolean; new_campaigns: boolean; reviews: boolean; payouts: boolean; telegram_chat_id: number | null; telegram_username: string | null };
+const DEFAULT_PREFS: Prefs = { email: true, telegram: true, new_campaigns: true, reviews: true, payouts: true, telegram_chat_id: null, telegram_username: null };
+const PREF_COLS = "email, telegram, new_campaigns, reviews, payouts, telegram_chat_id, telegram_username";
+const TELEGRAM_BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT;
+
+const TOPICS = [
+  ["new_campaigns", "New campaigns", "When a brand launches a campaign in a category you like"],
+  ["reviews", "Clip reviews", "When a clip is approved, rejected or checked, and appeal decisions"],
+  ["payouts", "Payouts", "When naira is sent to your bank, or a payout needs attention"],
 ] as const;
 
-function Notifications() {
-  const [on, setOn] = useState<boolean[]>([true, true, true, true, false]);
+function Notifications({ me }: { me: Me }) {
+  const [p, setP] = useState<Prefs | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [linking, setLinking] = useState(false);
+
+  const load = async () => {
+    const { data } = await browserClient().from("notification_prefs").select(PREF_COLS).eq("user_id", me.id).maybeSingle<Prefs>();
+    return data ?? DEFAULT_PREFS;
+  };
+  useEffect(() => { void load().then(setP); }, [me.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // While the user is in Telegram, check every few seconds for the bot to finish linking
+  useEffect(() => {
+    if (!linking) return;
+    const started = Date.now();
+    const t = setInterval(async () => {
+      const next = await load();
+      if (next.telegram_chat_id) { setP(next); setLinking(false); }
+      else if (Date.now() - started > 3 * 60_000) setLinking(false);
+    }, 3000);
+    return () => clearInterval(t);
+  }, [linking]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!p) return <div className="h-[320px] animate-[skel_1.6s_ease-in-out_infinite] rounded-2xl bg-fg/[0.04]" />;
+
+  const save = async (patch: Partial<Prefs>) => {
+    const prev = p;
+    const next = { ...p, ...patch };
+    setP(next);
+    setError(null);
+    const { error: e } = await browserClient().from("notification_prefs").upsert({
+      user_id: me.id, email: next.email, telegram: next.telegram, new_campaigns: next.new_campaigns,
+      reviews: next.reviews, payouts: next.payouts, updated_at: new Date().toISOString(),
+    });
+    if (e) { setP(prev); setError("Couldn't save that. Please try again."); }
+  };
+
+  const connect = async () => {
+    setError(null);
+    // Open the tab first (in the click) so browsers don't block it, then point it at the bot
+    const tab = window.open("about:blank", "_blank");
+    const { data: code, error: e } = await browserClient().rpc("telegram_link_start");
+    if (e || !code) { tab?.close(); setError("Couldn't start the Telegram link. Please try again."); return; }
+    const url = `https://t.me/${TELEGRAM_BOT}?start=${code}`;
+    if (tab) tab.location.href = url; else location.href = url;
+    setLinking(true);
+  };
+
+  const disconnect = async () => {
+    const { error: e } = await browserClient().rpc("telegram_disconnect");
+    if (e) setError("Couldn't disconnect. Please try again.");
+    else setP({ ...p, telegram_chat_id: null, telegram_username: null });
+  };
+
+  const linked = !!p.telegram_chat_id;
   return (
-    <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-      {NOTES.map(([t, d], i) => (
-        <div key={t} className="surface flex min-h-16 items-center gap-3 rounded-2xl px-4 py-3">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span id={`n${i}`} className="text-[15px] font-medium text-page-text">{t}</span>
-            <span className="text-[13px] leading-[18px] text-page-text-muted">{d}</span>
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-2">
+        <h3 className="text-[13px] font-medium text-page-text-muted">Where to reach you</h3>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          <div className="surface flex min-h-16 items-center gap-3 rounded-2xl px-4 py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-fg/[0.05] text-base">✉</span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span id="ch-email" className="text-[15px] font-medium text-page-text">Email</span>
+              <span className="truncate text-[13px] text-page-text-muted">{me.email}</span>
+            </div>
+            <Toggle on={p.email} onChange={(v) => save({ email: v })} labelledBy="ch-email" />
           </div>
-          <Toggle on={on[i]} onChange={(v) => setOn((o) => o.map((x, j) => (j === i ? v : x)))} labelledBy={`n${i}`} />
+          <div className="surface flex min-h-16 items-center gap-3 rounded-2xl px-4 py-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#229ED9] text-white"><TelegramIcon className="size-5" /></span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span id="ch-tg" className="text-[15px] font-medium text-page-text">Telegram</span>
+              <span className="truncate text-[13px] text-page-text-muted">
+                {linked ? (p.telegram_username ? `Connected as @${p.telegram_username}` : "Connected")
+                  : linking ? "Waiting for you to tap Start in Telegram…"
+                  : TELEGRAM_BOT ? "Instant alerts on your phone" : "Coming soon"}
+              </span>
+            </div>
+            {linked ? (
+              <span className="flex items-center gap-2">
+                <button type="button" onClick={disconnect} className="text-xs font-medium text-page-text-muted hover:text-page-text">Disconnect</button>
+                <Toggle on={p.telegram} onChange={(v) => save({ telegram: v })} labelledBy="ch-tg" />
+              </span>
+            ) : TELEGRAM_BOT ? (
+              <button type="button" onClick={connect} disabled={linking} className="shrink-0 rounded-full bg-[#229ED9] px-3 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60">
+                {linking ? "Waiting…" : "Connect"}
+              </button>
+            ) : null}
+          </div>
         </div>
-      ))}
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-[13px] font-medium text-page-text-muted">What to tell you about</h3>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          {TOPICS.map(([key, t, d]) => (
+            <div key={key} className="surface flex min-h-16 items-center gap-3 rounded-2xl px-4 py-3">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span id={`t-${key}`} className="text-[15px] font-medium text-page-text">{t}</span>
+                <span className="text-[13px] leading-[18px] text-page-text-muted">{d}</span>
+              </div>
+              <Toggle on={p[key]} onChange={(v) => save({ [key]: v })} labelledBy={`t-${key}`} />
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-page-text-muted">Everything still shows in the bell at the top of the page. These switches only control email and Telegram.</p>
+      </section>
+      {error && <p role="alert" className="text-sm text-[#dc2626] dark:text-[#f87171]">{error}</p>}
     </div>
   );
 }
