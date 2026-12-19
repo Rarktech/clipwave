@@ -9,8 +9,13 @@ import { browserClient } from "@/lib/supabase/client";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
 import { authMessage, cacheUser, homeFor, safeNext } from "@/lib/auth-client";
 import { nairaFull } from "@/lib/format";
+import type { User } from "@supabase/supabase-js";
 
 type Mode = "signup" | "login";
+
+// Password sign-in is only for test accounts made by hand (real accounts have no password).
+// It shows when running locally, or anywhere NEXT_PUBLIC_PASSWORD_LOGIN=1 is set.
+const PASSWORD_LOGIN = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_PASSWORD_LOGIN === "1";
 
 export function AuthView({ mode }: { mode: Mode }) {
   const router = useRouter();
@@ -19,6 +24,8 @@ export function AuthView({ mode }: { mode: Mode }) {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [withPassword, setWithPassword] = useState(false);
+  const [password, setPassword] = useState("");
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
   const validEmail = /^\S+@\S+\.\S{2,}$/.test(email.trim());
@@ -51,14 +58,29 @@ export function AuthView({ mode }: { mode: Mode }) {
   };
 
   // Signed in: go back where they came from, or to onboarding / their home
+  const land = (user: User) => {
+    cacheUser(user);
+    const home = homeFor(user);
+    router.replace(home === "/onboarding" ? home : next ?? home);
+    router.refresh();
+  };
+
   const finish = async (code: string) => {
     const { data, error } = await browserClient().auth.verifyOtp({ email: mail, token: code, type: "email" });
     if (error || !data.user) return authMessage(error) || "Something went wrong. Please try again.";
-    cacheUser(data.user);
-    const home = homeFor(data.user);
-    router.replace(home === "/onboarding" ? home : next ?? home);
-    router.refresh();
+    land(data.user);
     return "";
+  };
+
+  const passwordLogin = async () => {
+    setTried(true);
+    setError("");
+    if (!validEmail || !password) return;
+    setBusy(true);
+    const { data, error } = await browserClient().auth.signInWithPassword({ email: mail, password });
+    setBusy(false);
+    if (error || !data.user) return setError(error?.code === "invalid_credentials" ? "That email and password don't match." : authMessage(error) || "Something went wrong. Please try again.");
+    land(data.user);
   };
 
   return (
@@ -90,16 +112,35 @@ export function AuthView({ mode }: { mode: Mode }) {
                   <span className="h-px flex-1 bg-fg/10" />or<span className="h-px flex-1 bg-fg/10" />
                 </div>
 
-                <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); sendCode(); }} noValidate>
+                <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (withPassword) passwordLogin(); else sendCode(); }} noValidate>
                   <label className="flex flex-col gap-1.5">
                     <span className="text-[13px] font-medium text-page-text">Email</span>
                     <input type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={`${inputCls} h-11`} aria-invalid={tried && !validEmail} />
                     {tried && !validEmail && <span className="text-xs text-[#dc2626] dark:text-[#f87171]">Enter a valid email address.</span>}
                   </label>
+                  {withPassword && (
+                    <label className="flex flex-col gap-1.5">
+                      <span className="text-[13px] font-medium text-page-text">Password</span>
+                      <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputCls} h-11`} aria-invalid={tried && !password} />
+                      {tried && !password && <span className="text-xs text-[#dc2626] dark:text-[#f87171]">Enter your password.</span>}
+                    </label>
+                  )}
                   {error && <p role="alert" className="text-xs text-[#dc2626] dark:text-[#f87171]">{error}{error.startsWith("No account") && <> <Link href="/signup" className="font-medium underline">Sign up</Link></>}</p>}
-                  <button type="submit" disabled={busy} className={`${btn.primary} h-11`}>{busy ? "Sending code…" : "Continue with email"}</button>
+                  <button type="submit" disabled={busy} className={`${btn.primary} h-11`}>
+                    {withPassword ? (busy ? "Logging in…" : "Log in") : busy ? "Sending code…" : "Continue with email"}
+                  </button>
                 </form>
-                <p className="text-center text-xs text-page-text-muted">We&apos;ll email you a 6-digit code. No password needed.</p>
+                <p className="text-center text-xs text-page-text-muted">
+                  {withPassword ? "For test accounts only." : <>We&apos;ll email you a 6-digit code. No password needed.</>}
+                  {mode === "login" && PASSWORD_LOGIN && (
+                    <>
+                      {" "}
+                      <button type="button" onClick={() => { setWithPassword(!withPassword); setError(""); setTried(false); }} className="font-medium text-page-text underline-offset-2 hover:underline">
+                        {withPassword ? "Use an email code" : "Use a password instead"}
+                      </button>
+                    </>
+                  )}
+                </p>
               </div>
 
               <p className="text-center text-sm text-page-text-muted">
