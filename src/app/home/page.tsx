@@ -45,7 +45,7 @@ async function HomeContent() {
   const steps = [
     { done: true, title: "Create your account", sub: "You're all set!" },
     { done: home.socials > 0, title: "Connect your social accounts", sub: "Link your TikTok, Instagram, YouTube or X.", icon: <LinkIcon className="size-5" />, cta: "Connect accounts", href: "/settings" },
-    { done: home.joined > 0, title: "Join your first campaign", sub: "Browse and apply to brand campaigns.", href: "/discover", cta: "Browse" },
+    { done: home.joined > 0, title: "Join your first campaign", sub: "Browse and apply to brand campaigns.", icon: <MegaphoneIcon className="size-5" />, href: "/discover", cta: "Browse" },
     { done: home.submissions > 0, title: "Submit your first video", sub: "Upload content and start earning.", icon: <UploadIcon className="size-5" />, cta: "Submit content", href: "/campaigns" },
   ];
 
