@@ -207,7 +207,7 @@ export function JoinedCampaignCard({ c, joinedDaysAgo }: { c: Campaign; joinedDa
               <span className="truncate text-xs font-medium leading-[1.2] text-page-text">{c.owner.name}</span>
               {c.owner.verified && <VerifiedIcon className="size-3.5 shrink-0" />}
               <span className="shrink-0 text-xs font-medium leading-[1.2] text-page-text/40">·</span>
-              <span className="shrink-0 whitespace-nowrap text-xs font-medium leading-[1.2] text-page-text/40">{ageLabel(joinedDaysAgo)} ago</span>
+              <span className="shrink-0 whitespace-nowrap text-xs font-medium leading-[1.2] text-page-text/40">{joinedDaysAgo === 0 ? "Today" : `${ageLabel(joinedDaysAgo)} ago`}</span>
             </span>
             <PlatformStack platforms={c.platforms} />
           </div>

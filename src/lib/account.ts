@@ -64,5 +64,3 @@ export const BRAND_KINDS = [
   { value: "agency", label: "Agency", hint: "Run campaigns for clients" },
 ];
 
-/** Usernames already taken in the mock directory */
-export const TAKEN_USERNAMES = ["clipper_ade", "admin", "clipwave", "support"];

@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { btn, inputCls } from "@/components/brand-styles";
 import { BRAND_NAME } from "@/lib/brand";
-import { readAccount, saveAccount } from "@/lib/account";
+import { browserClient } from "@/lib/supabase/client";
+import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
+import { authMessage, cacheUser, homeFor, safeNext } from "@/lib/auth-client";
 import { nairaFull } from "@/lib/format";
 
 type Mode = "signup" | "login";
@@ -16,22 +18,47 @@ export function AuthView({ mode }: { mode: Mode }) {
   const [email, setEmail] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
   const validEmail = /^\S+@\S+\.\S{2,}$/.test(email.trim());
+  const mail = email.trim().toLowerCase();
 
-  // Where to go once signed in: unfinished onboarding first, then the side of the app they use
-  const finish = (mail: string) => {
-    const prev = readAccount();
-    const acct = prev && prev.email === mail ? prev : { email: mail };
-    saveAccount(acct);
-    if (!acct.onboarded) router.push("/onboarding");
-    else router.push(acct.role === "brand" ? "/brand" : "/home");
-  };
+  // A failed Google round trip comes back with ?error=
+  useEffect(() => { if (params.get("error")) setError("Sign-in didn't finish. Please try again."); }, [params]);
 
-  const sendCode = () => {
+  const sendCode = async () => {
     setTried(true);
+    setError("");
     if (!validEmail) return;
     setBusy(true);
-    setTimeout(() => { setBusy(false); setStep("code"); }, 600);
+    // Log in never creates accounts; sign-up does (and also signs in an existing account).
+    const { error } = await browserClient().auth.signInWithOtp({ email: mail, options: { shouldCreateUser: mode === "signup" } });
+    setBusy(false);
+    if (error) return setError(authMessage(error));
+    setStep("code");
+  };
+
+  const google = async () => {
+    setError("");
+    // Supabase shows a bare error page if Google isn't enabled, so check first.
+    const settings = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } }).then((r) => r.json()).catch(() => null);
+    if (!settings?.external?.google) return setError("Google sign-in isn't switched on yet. Use your email for now.");
+    const back = new URL("/auth/callback", location.origin);
+    if (next) back.searchParams.set("next", next);
+    const { error } = await browserClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: back.toString() } });
+    if (error) setError(authMessage(error));
+  };
+
+  // Signed in: go back where they came from, or to onboarding / their home
+  const finish = async (code: string) => {
+    const { data, error } = await browserClient().auth.verifyOtp({ email: mail, token: code, type: "email" });
+    if (error || !data.user) return authMessage(error) || "Something went wrong. Please try again.";
+    cacheUser(data.user);
+    const home = homeFor(data.user);
+    router.replace(home === "/onboarding" ? home : next ?? home);
+    router.refresh();
+    return "";
   };
 
   return (
@@ -55,7 +82,7 @@ export function AuthView({ mode }: { mode: Mode }) {
               </div>
 
               <div className="flex flex-col gap-3">
-                <button onClick={() => finish("ade@example.com")} className="flex h-11 items-center justify-center gap-2.5 rounded-full border border-fg/10 bg-card-bg text-sm font-medium text-page-text transition-colors hover:bg-fg/[0.04]">
+                <button onClick={google} className="flex h-11 items-center justify-center gap-2.5 rounded-full border border-fg/10 bg-card-bg text-sm font-medium text-page-text transition-colors hover:bg-fg/[0.04]">
                   <GoogleG /> Continue with Google
                 </button>
 
@@ -69,6 +96,7 @@ export function AuthView({ mode }: { mode: Mode }) {
                     <input type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={`${inputCls} h-11`} aria-invalid={tried && !validEmail} />
                     {tried && !validEmail && <span className="text-xs text-[#dc2626] dark:text-[#f87171]">Enter a valid email address.</span>}
                   </label>
+                  {error && <p role="alert" className="text-xs text-[#dc2626] dark:text-[#f87171]">{error}{error.startsWith("No account") && <> <Link href="/signup" className="font-medium underline">Sign up</Link></>}</p>}
                   <button type="submit" disabled={busy} className={`${btn.primary} h-11`}>{busy ? "Sending code…" : "Continue with email"}</button>
                 </form>
                 <p className="text-center text-xs text-page-text-muted">We&apos;ll email you a 6-digit code. No password needed.</p>
@@ -82,7 +110,7 @@ export function AuthView({ mode }: { mode: Mode }) {
               </p>
             </>
           ) : (
-            <CodeStep email={email.trim()} onBack={() => setStep("start")} onDone={() => finish(email.trim().toLowerCase())} />
+            <CodeStep email={mail} onBack={() => setStep("start")} onVerify={finish} onResend={async () => { const { error } = await browserClient().auth.signInWithOtp({ email: mail, options: { shouldCreateUser: mode === "signup" } }); return error ? authMessage(error) : ""; }} />
           )}
 
           <p className="text-center text-[11px] leading-relaxed text-page-text-muted">
@@ -96,10 +124,11 @@ export function AuthView({ mode }: { mode: Mode }) {
   );
 }
 
-function CodeStep({ email, onBack, onDone }: { email: string; onBack: () => void; onDone: () => void }) {
+function CodeStep({ email, onBack, onVerify, onResend }: { email: string; onBack: () => void; onVerify: (code: string) => Promise<string>; onResend: () => Promise<string> }) {
   const [digits, setDigits] = useState(Array(6).fill(""));
   const [wait, setWait] = useState(30);
   const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState("");
   const refs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => { refs.current[0]?.focus(); }, []);
@@ -116,11 +145,18 @@ function CodeStep({ email, onBack, onDone }: { email: string; onBack: () => void
     chars.forEach((c, k) => (next[start + k] = c));
     setDigits(next);
     refs.current[Math.min(5, start + chars.length)]?.focus();
-    if (next.every(Boolean)) verify();
+    if (next.every(Boolean)) verify(next.join(""));
   };
-  const verify = () => {
+  const verify = async (code = digits.join("")) => {
     setVerifying(true);
-    setTimeout(onDone, 700);
+    setError("");
+    const err = await onVerify(code);
+    if (err) {
+      setError(err);
+      setVerifying(false);
+      setDigits(Array(6).fill(""));
+      setTimeout(() => refs.current[0]?.focus());
+    }
   };
 
   return (
@@ -156,11 +192,11 @@ function CodeStep({ email, onBack, onDone }: { email: string; onBack: () => void
           />
         ))}
       </div>
-      <p className="-mt-3 text-xs text-page-text-muted">Demo: any 6 digits work.</p>
-      <button disabled={!digits.every(Boolean) || verifying} onClick={verify} className={`${btn.primary} h-11`}>{verifying ? "Checking…" : "Verify"}</button>
+      {error && <p role="alert" className="-mt-3 text-xs text-[#dc2626] dark:text-[#f87171]">{error}</p>}
+      <button disabled={!digits.every(Boolean) || verifying} onClick={() => verify()} className={`${btn.primary} h-11`}>{verifying ? "Checking…" : "Verify"}</button>
       <div className="flex items-center justify-between text-sm">
         <button onClick={onBack} className="font-medium text-page-text-muted hover:text-page-text">Use a different email</button>
-        <button disabled={wait > 0} onClick={() => setWait(30)} className="font-medium text-accent-700 disabled:text-page-text-muted dark:text-accent-400 dark:disabled:text-page-text-muted">
+        <button disabled={wait > 0} onClick={async () => { setWait(30); setError(await onResend()); }} className="font-medium text-accent-700 disabled:text-page-text-muted dark:text-accent-400 dark:disabled:text-page-text-muted">
           {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
         </button>
       </div>

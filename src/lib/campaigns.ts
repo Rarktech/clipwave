@@ -42,24 +42,32 @@ export function getCampaign(id: string) {
   return campaigns.find((c) => c.id === id);
 }
 
-export const rows: { id: string; title: string; subtitle?: string; items: Campaign[]; ranked?: boolean }[] = [
-  {
-    id: "beginner",
-    title: "Beginner friendly",
-    subtitle: "Paid before 1.5K views, fastest reviewers first",
-    items: [...campaigns]
-      .filter((c) => c.minViewsToPay <= 1500)
-      .sort((a, b) => a.minViewsToPay - b.minViewsToPay || Number(b.fastReview) - Number(a.fastReview)),
-  },
-  { id: "trending", title: "Trending this week", subtitle: "Most joins in the last 7 days", items: [...campaigns].sort((a, b) => b.creators - a.creators) },
-  { id: "new", title: "New campaigns", items: [...campaigns].sort((a, b) => a.daysLive - b.daysLive) },
-  { id: "music", title: "Afrobeats & music", items: campaigns.filter((c) => c.category === "Music" || c.category === "Podcast") },
-];
+export type CampaignRow = { id: string; title: string; subtitle?: string; items: Campaign[]; ranked?: boolean };
+
+/** Discover rows built from whatever campaign list is current (mock or database). */
+export function buildRows<C extends Campaign>(list: C[]): (CampaignRow & { items: C[] })[] {
+  return [
+    {
+      id: "beginner",
+      title: "Beginner friendly",
+      subtitle: "Paid before 1.5K views, fastest reviewers first",
+      items: [...list]
+        .filter((c) => c.minViewsToPay <= 1500)
+        .sort((a, b) => a.minViewsToPay - b.minViewsToPay || Number(b.fastReview) - Number(a.fastReview)),
+    },
+    { id: "trending", title: "Trending this week", subtitle: "Most joins in the last 7 days", items: [...list].sort((a, b) => b.creators - a.creators) },
+    { id: "new", title: "New campaigns", items: [...list].sort((a, b) => a.daysLive - b.daysLive) },
+    { id: "music", title: "Afrobeats & music", items: list.filter((c) => c.category === "Music" || c.category === "Podcast") },
+  ];
+}
+
+export const rows = buildRows(campaigns);
 
 export const PLATFORM_NAME: Record<Platform, string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube", x: "X", facebook: "Facebook" };
 
 /** Mock brief until campaigns have real descriptions */
-export function brief(c: Campaign) {
+export function brief(c: Campaign & { brief?: string | null }) {
+  if (c.brief) return c.brief;
   return `Clip ${c.owner.name}'s best moments into short, native videos for ${c.platforms.map((p) => PLATFORM_NAME[p]).join(", ")}. Keep the hook in the first two seconds, add captions, and tag the brand in the post.\nViews are counted from the day you submit; payouts land in naira once a clip passes review and crosses ${c.minViewsToPay.toLocaleString("en-NG")} views.`;
 }
 

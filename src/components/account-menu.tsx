@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { TelegramIcon } from "@/components/icons";
 import { applyTheme, readTheme, type ThemePref } from "@/lib/theme";
 import { hasBrand, readAccount } from "@/lib/account";
+import { signOut } from "@/lib/auth-client";
 
 type Panel = "main" | "theme" | "language" | "legal";
 
@@ -41,6 +43,7 @@ const iconBox = "flex size-4 shrink-0 items-center justify-center";
 
 /** Avatar button + account dropdown (header, top right). */
 export function AccountMenu({ username, avatar, brand = false }: { username: string; avatar: string; brand?: boolean }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [panel, setPanel] = useState<Panel>("main");
   const [lang, setLang] = useState("English");
@@ -142,12 +145,12 @@ export function AccountMenu({ username, avatar, brand = false }: { username: str
                 <span className="flex items-center gap-2"><span className={iconBox}><DocGlyph /></span><span className={label}>Legal</span></span>
                 <Chevron />
               </button>
-              <Link role="menuitem" href="/login" onMouseEnter={track} onClick={close} className={`${row} text-[#ef4444]`}>
+              <button role="menuitem" type="button" onMouseEnter={track} onClick={async () => { close(); await signOut(); router.replace("/login"); router.refresh(); }} className={`${row} w-full text-[#ef4444]`}>
                 <span className={iconBox}>
                   <svg viewBox="0 0 12 12" fill="currentColor" aria-hidden className="size-3"><path fillRule="evenodd" d="M2 1.33a.67.67 0 0 0-.67.67v8c0 .37.3.67.67.67h3.5a.67.67 0 1 1 0 1.33H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h3.5a.67.67 0 1 1 0 1.33H2Zm5.86 1.2c.26-.26.68-.26.94 0l3 3c.26.26.26.68 0 .94l-3 3a.67.67 0 0 1-.94-.94l1.86-1.86H3.83a.67.67 0 1 1 0-1.34h5.89L7.86 3.47a.67.67 0 0 1 0-.94Z" /></svg>
                 </span>
                 <span className="text-sm font-normal tracking-display">Log out</span>
-              </Link>
+              </button>
             </>
           )}
 

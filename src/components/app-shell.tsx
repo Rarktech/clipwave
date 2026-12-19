@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { BRAND_NAME } from "@/lib/brand";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
 import { AccountMenu } from "@/components/account-menu";
+import { useMe } from "@/lib/use-me";
+import { nameOf } from "@/lib/me-types";
 import { business } from "@/lib/owner";
 import { nairaFull } from "@/lib/format";
 import {
@@ -73,6 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     localStorage.setItem("sidebar-collapsed", v ? "1" : "0");
   };
   const brand = pathname === "/brand" || pathname.startsWith("/brand/");
+  const me = useMe();
   const nav = brand ? brandGroups : groups;
   // Only the most specific matching item is active ("/brand" must not light up on "/brand/wallet")
   const activeHref = matchNav(nav, pathname)?.href;
@@ -247,7 +250,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <InfoIcon className="size-[18px]" />
                 <span aria-hidden className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-accent ring-2 ring-page-bg" />
               </button>
-              <AccountMenu username={brand ? business.name : "clipper_ade"} avatar={avatarFallback} brand={brand} />
+              {me === null ? (
+                <Link href="/login" className="flex h-9 items-center rounded-full bg-page-text px-4 text-[13px] font-medium text-page-bg transition-opacity hover:opacity-90">Log in</Link>
+              ) : (
+                <AccountMenu username={brand ? me?.brand?.name ?? business.name : me ? me.profile?.username ?? nameOf(me) : ""} avatar={me?.profile?.avatar_url ? `center / cover no-repeat url("${me.profile.avatar_url}")` : avatarFallback} brand={brand} />
+              )}
             </div>
           </div>
         </header>

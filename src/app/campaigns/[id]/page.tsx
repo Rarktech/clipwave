@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OwnerAvatar, rateText, thumbBg } from "@/components/campaign-card";
 import { ShareButton, ShowMore } from "@/components/campaign-detail";
+import { JoinCampaign } from "@/components/join-campaign";
 import {
   ArrowRightIcon,
   CalendarIcon,
@@ -15,17 +16,17 @@ import {
   PeopleIcon,
   PlatformIcon,
 } from "@/components/icons";
-import { brief, campaigns, getCampaign, PLATFORM_NAME, type Campaign } from "@/lib/campaigns";
+import { brief, PLATFORM_NAME, type Campaign } from "@/lib/campaigns";
+import { getCampaign, getCampaigns } from "@/lib/data";
 import { naira } from "@/lib/format";
-import { ownerSlug } from "@/lib/owners";
 
-export function generateStaticParams() {
-  return campaigns.map((c) => ({ id: c.id }));
+export async function generateStaticParams() {
+  return (await getCampaigns()).map((c) => ({ id: c.id }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/campaigns/[id]">) {
   const { id } = await params;
-  return { title: getCampaign(id)?.title ?? "Campaign" };
+  return { title: (await getCampaign(id))?.title ?? "Campaign" };
 }
 
 export default function CampaignPage({ params }: PageProps<"/campaigns/[id]">) {
@@ -53,8 +54,9 @@ function launchedLabel(days: number) {
 
 async function CampaignContent({ params }: { params: PageProps<"/campaigns/[id]">["params"] }) {
   const { id } = await params;
-  const c = getCampaign(id);
+  const c = await getCampaign(id);
   if (!c) notFound();
+  const campaigns = await getCampaigns();
 
   const pct = (c.paid / c.budget) * 100;
   const left = c.budget - c.paid;
@@ -80,7 +82,7 @@ async function CampaignContent({ params }: { params: PageProps<"/campaigns/[id]"
 
         <div className="relative flex w-full flex-col gap-3 px-6 pt-24 pb-6 max-sm:px-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0 lg:w-[360px]">
-            <Link href={`/b/${ownerSlug(c.owner.name)}`} className="flex w-fit items-center rounded-[8px] bg-black/45 transition-colors hover:bg-black/55">
+            <Link href={`/b/${c.ownerSlug}`} className="flex w-fit items-center rounded-[8px] bg-black/45 transition-colors hover:bg-black/55">
               <span className="flex items-center gap-1.5 p-1.5">
                 <span className="flex size-4 [&>span]:size-4 [&>span]:rounded-[4px]"><OwnerAvatar c={c} ring /></span>
                 <span className="whitespace-nowrap text-xs font-medium leading-none text-white">{c.owner.name}</span>
@@ -123,7 +125,7 @@ async function CampaignContent({ params }: { params: PageProps<"/campaigns/[id]"
           <Pill className="text-[#C084FC]"><EyeIcon className="size-4" />Per 1K views</Pill>
         </section>
         <div className="flex shrink-0 items-center max-lg:max-w-[45%]">
-          <JoinButton />
+          <JoinCampaign slug={c.id} platforms={c.platforms} />
         </div>
       </div>
 
@@ -188,7 +190,7 @@ async function CampaignContent({ params }: { params: PageProps<"/campaigns/[id]"
             <LockIcon className="size-3.5 shrink-0 text-page-text opacity-80" />
             <span className="text-sm font-medium leading-[1.35] text-page-text tracking-display">Join to unlock 1 file</span>
           </span>
-          <JoinButton />
+          <JoinCampaign slug={c.id} platforms={c.platforms} />
         </Card>
       </div>
 
@@ -241,7 +243,7 @@ async function CampaignContent({ params }: { params: PageProps<"/campaigns/[id]"
       <div className="pointer-events-none sticky bottom-0 z-20 px-6 pb-6 max-sm:px-4 max-sm:pb-4">
         <div className="mx-auto flex h-16 max-w-[640px] items-end justify-center">
           <Link
-            href={`/b/${ownerSlug(c.owner.name)}`}
+            href={`/b/${c.ownerSlug}`}
             className="group badge-accent pointer-events-auto relative isolate flex h-16 min-w-0 flex-1 items-center gap-3 rounded-full p-3 shadow-[0_4px_12px_rgba(0,0,0,0.12)] outline-none transition-transform duration-200 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <span className="relative flex size-10 shrink-0 [&>span]:size-10 [&>span]:rounded-full">
@@ -267,17 +269,6 @@ async function CampaignContent({ params }: { params: PageProps<"/campaigns/[id]"
         </div>
       </div>
     </div>
-  );
-}
-
-function JoinButton() {
-  return (
-    <button
-      type="button"
-      className="badge-accent inline-flex h-9 flex-none cursor-pointer items-center justify-center rounded-full px-3.5 text-sm font-medium leading-none text-white tracking-display transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] max-lg:h-auto max-lg:min-h-9 max-lg:py-2 max-lg:text-center max-lg:text-balance"
-    >
-      Join campaign
-    </button>
   );
 }
 

@@ -6,13 +6,12 @@ import { OwnerAvatar, thumbBg } from "@/components/campaign-card";
 import { ChevronDownIcon, EyeIcon, FilmIcon, PlatformIcon } from "@/components/icons";
 import { Segments } from "@/components/segments";
 import { naira, views } from "@/lib/format";
-import { submissions, type Submission, type SubmissionStatus } from "@/lib/me";
+import type { Submission, SubmissionStatus } from "@/lib/me";
 
 const STATUS: { value: SubmissionStatus; label: string }[] = [
   { value: "approved", label: "Approved" },
   { value: "pending", label: "Pending" },
   { value: "rejected", label: "Rejected" },
-  { value: "deleted", label: "Deleted" },
 ];
 
 const EMPTY: Record<SubmissionStatus, [string, string]> = {
@@ -25,9 +24,9 @@ const EMPTY: Record<SubmissionStatus, [string, string]> = {
 const SORTS = ["Newest first", "Oldest first", "Most views", "Most earned"] as const;
 type Sort = (typeof SORTS)[number];
 
-export function SubmissionsView() {
+export function SubmissionsView({ submissions }: { submissions: Submission[] }) {
   const [kind, setKind] = useState<Submission["kind"]>("clip");
-  const [status, setStatus] = useState<SubmissionStatus>("approved");
+  const [status, setStatus] = useState<SubmissionStatus>(() => (submissions.some((s) => s.status === "approved") || !submissions.length ? "approved" : "pending"));
   const [sort, setSort] = useState<Sort>("Newest first");
   const [menu, setMenu] = useState(false);
 
@@ -136,7 +135,11 @@ function Row({ s }: { s: Submission }) {
         </span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p className="truncate text-sm font-medium text-page-text tracking-display">{s.caption}</p>
+        {s.url ? (
+          <a href={s.url} target="_blank" rel="noopener noreferrer" className="truncate text-sm font-medium text-page-text tracking-display hover:underline">{s.caption}</a>
+        ) : (
+          <p className="truncate text-sm font-medium text-page-text tracking-display">{s.caption}</p>
+        )}
         <Link href={`/campaigns/${c.id}`} className="flex w-fit min-w-0 items-center gap-1.5 text-xs text-page-text-muted hover:text-page-text">
           <span className="flex size-4 shrink-0 [&>span]:size-4"><OwnerAvatar c={c} /></span>
           <span className="truncate">{c.title}</span>

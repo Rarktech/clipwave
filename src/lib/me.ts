@@ -43,6 +43,7 @@ export type Submission = {
   campaign: (typeof campaigns)[number];
   platform: Platform;
   caption: string;
+  url?: string;
   daysAgo: number;
   views: number;
   earned: number; // naira

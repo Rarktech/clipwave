@@ -6,15 +6,16 @@ import { btn } from "@/components/brand-styles";
 import { ArrowRightIcon, TelegramIcon, VerifiedIcon } from "@/components/icons";
 import { BRAND_NAME } from "@/lib/brand";
 import { naira, views } from "@/lib/format";
-import { getOwner, owners, type Owner } from "@/lib/owners";
+import type { Owner } from "@/lib/owners";
+import { getOwner, getOwners } from "@/lib/data";
 
-export function generateStaticParams() {
-  return owners.map((o) => ({ slug: o.slug }));
+export async function generateStaticParams() {
+  return (await getOwners()).map((o) => ({ slug: o.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/b/[slug]">) {
   const { slug } = await params;
-  return { title: getOwner(slug)?.name ?? "Brand" };
+  return { title: (await getOwner(slug))?.name ?? "Brand" };
 }
 
 export default function OwnerPage({ params }: PageProps<"/b/[slug]">) {
@@ -27,7 +28,7 @@ export default function OwnerPage({ params }: PageProps<"/b/[slug]">) {
 
 async function OwnerContent({ params }: { params: PageProps<"/b/[slug]">["params"] }) {
   const { slug } = await params;
-  const o = getOwner(slug);
+  const o = await getOwner(slug);
   if (!o) notFound();
   const live = o.campaigns.filter((c) => c.paid < c.budget).length;
   const h = o.hue;

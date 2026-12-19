@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { featured, type Campaign, type Rate } from "@/lib/campaigns";
+import type { Campaign, Rate } from "@/lib/campaigns";
 import { nairaFull, views as fmtViews } from "@/lib/format";
 import { OwnerAvatar, rateText, thumbBg } from "@/components/campaign-card";
 
@@ -18,7 +18,7 @@ const MAX_V = 2_000_000;
 const toViews = (t: number) => Math.round(MIN_V * Math.pow(MAX_V / MIN_V, t) / 100) * 100;
 const toT = (v: number) => Math.log(v / MIN_V) / Math.log(MAX_V / MIN_V);
 
-export function EarningsCalculator() {
+export function EarningsCalculator({ campaigns: featured }: { campaigns: Campaign[] }) {
   const [pick, setPick] = useState<Campaign>(featured[0]);
   const [v, setV] = useState(120_000);
   const rate = perK(pick.rate);

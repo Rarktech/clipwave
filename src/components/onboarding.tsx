@@ -1,8 +1,10 @@
 "use client";
 
+import { ArrowsLeftRight, Megaphone, VideoCamera } from "@phosphor-icons/react";
+import { checkUsername, currentEmail, saveOnboarding } from "@/lib/onboarding-save";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { btn, inputCls } from "@/components/brand-styles";
 import { CheckIcon, PlatformIcon, TelegramIcon, XIcon } from "@/components/icons";
 import { Select } from "@/components/pickers";
@@ -11,7 +13,7 @@ import { PLATFORM_NAME, type Platform } from "@/lib/campaigns";
 import { nairaFull } from "@/lib/format";
 import { virtualAccount } from "@/lib/owner";
 import {
-  BANKS, BRAND_KINDS, INTERESTS, LANGUAGES, TAKEN_USERNAMES, readAccount, saveAccount, type Account, type Role,
+  BANKS, BRAND_KINDS, INTERESTS, LANGUAGES, readAccount, saveAccount, type Account, type Role,
 } from "@/lib/account";
 
 type Step = "role" | "profile" | "socials" | "payout" | "interests" | "business" | "team" | "fund" | "done";
@@ -29,10 +31,18 @@ export function Onboarding({ addBrand = false }: { addBrand?: boolean }) {
   const [acct, setAcct] = useState<Account | null>(null);
   const [step, setStep] = useState<Step>(addBrand ? "business" : "role");
   const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [serverErr, setServerErr] = useState("");
 
   useEffect(() => {
-    const a = readAccount() ?? { email: "ade@example.com" };
-    setAcct({ ...a, creator: a.creator ?? blankCreator(), brand: a.brand ?? blankBrand(), role: addBrand ? "both" : a.role });
+    let live = true;
+    currentEmail().then((email) => {
+      if (!live) return;
+      const cached = readAccount();
+      const a: Account = cached && (!email || cached.email === email) ? cached : { email: email ?? "" };
+      setAcct({ ...a, email: email ?? a.email, creator: a.creator ?? blankCreator(), brand: a.brand ?? blankBrand(), role: addBrand ? "both" : a.role });
+    });
+    return () => { live = false; };
   }, [addBrand]);
 
   const role: Role | undefined = acct?.role;
@@ -55,7 +65,6 @@ export function Onboarding({ addBrand = false }: { addBrand?: boolean }) {
     const u = c.username;
     if (u.length < 3) return "At least 3 characters.";
     if (!/^[a-z0-9_.]+$/.test(u)) return "Lowercase letters, numbers, _ and . only.";
-    if (TAKEN_USERNAMES.includes(u)) return "That username is taken.";
     return "";
   })();
   const errors: Partial<Record<Step, string>> = {
@@ -67,19 +76,32 @@ export function Onboarding({ addBrand = false }: { addBrand?: boolean }) {
 
   const index = steps.indexOf(step);
   const save = (a: Account) => saveAccount(a);
-  const next = () => {
+  const next = async () => {
     setTried(true);
-    if (errors[step]) return;
+    setServerErr("");
+    if (errors[step] || busy) return;
+    if (step === "profile") {
+      setBusy(true);
+      const taken = await checkUsername(c.username);
+      setBusy(false);
+      if (taken) return setServerErr(taken);
+    }
     setTried(false);
     save(acct);
     if (index < steps.length - 1) setStep(steps[index + 1]);
     else {
-      save({ ...acct, onboarded: true, creator: role === "brand" ? undefined : c, brand: role === "creator" ? undefined : b });
+      const final = { ...acct, onboarded: true, creator: role === "brand" ? undefined : c, brand: role === "creator" ? undefined : b };
+      setBusy(true);
+      const failed = await saveOnboarding(final, addBrand);
+      setBusy(false);
+      if (failed) return setServerErr(failed);
+      save(final);
+      router.refresh();
       setStep("done");
     }
   };
   const back = () => { setTried(false); if (index > 0) setStep(steps[index - 1]); };
-  const err = tried ? errors[step] : "";
+  const err = serverErr || (tried ? errors[step] : "");
   // Steps that may be skipped (they can finish these later in Settings)
   const skippable = step === "socials" || step === "payout" || step === "team" || step === "fund";
 
@@ -107,9 +129,9 @@ export function Onboarding({ addBrand = false }: { addBrand?: boolean }) {
           <>
             <Heading title={`Welcome to ${BRAND_NAME}`} sub="How will you use it? You can add the other side later." />
             <div className="flex flex-col gap-2" role="radiogroup" aria-label="Account type">
-              <RoleCard on={role === "creator"} onPick={() => setAcct({ ...acct, role: "creator" })} title="I'm a creator" sub="Join campaigns, post clips, get paid per 1,000 views." art="linear-gradient(135deg,#a855f7,#7c3aed)" glyph="▶" />
-              <RoleCard on={role === "brand"} onPick={() => setAcct({ ...acct, role: "brand" })} title="I'm a brand or artist" sub="Fund campaigns and only pay for real views." art="linear-gradient(135deg,#2563eb,#1e3a8a)" glyph="₦" />
-              <RoleCard on={role === "both"} onPick={() => setAcct({ ...acct, role: "both" })} title="Both" sub="Clip for others and run your own campaigns." art="linear-gradient(135deg,#db2777,#7c3aed)" glyph="⇄" />
+              <RoleCard on={role === "creator"} onPick={() => setAcct({ ...acct, role: "creator" })} title="I'm a creator" sub="Join campaigns, post clips, get paid per 1,000 views." art="linear-gradient(135deg,#a855f7,#7c3aed)" icon={<VideoCamera weight="duotone" />} />
+              <RoleCard on={role === "brand"} onPick={() => setAcct({ ...acct, role: "brand" })} title="I'm a brand or artist" sub="Fund campaigns and only pay for real views." art="linear-gradient(135deg,#6366f1,#3730a3)" icon={<Megaphone weight="duotone" />} />
+              <RoleCard on={role === "both"} onPick={() => setAcct({ ...acct, role: "both" })} title="Both" sub="Clip for others and run your own campaigns." art="linear-gradient(135deg,#db2777,#7c3aed)" icon={<ArrowsLeftRight weight="duotone" />} />
             </div>
           </>
         )}
@@ -240,7 +262,7 @@ export function Onboarding({ addBrand = false }: { addBrand?: boolean }) {
           </>
         )}
 
-        {err && step !== "profile" && step !== "business" && <p data-field-error className="text-sm text-[#dc2626] dark:text-[#f87171]">{err}</p>}
+        {err && (serverErr || (step !== "profile" && step !== "business")) && <p data-field-error className="text-sm text-[#dc2626] dark:text-[#f87171]">{err}</p>}
       </main>
 
       <footer className="fixed inset-x-0 bottom-0 border-t border-fg/[0.06] bg-page-bg/90 backdrop-blur-xl">
@@ -248,7 +270,7 @@ export function Onboarding({ addBrand = false }: { addBrand?: boolean }) {
           {index > 0 ? <button onClick={back} className={btn.secondary}>Back</button> : addBrand ? <Link href="/home" className={btn.secondary}>Cancel</Link> : <span />}
           <div className="flex items-center gap-2">
             {skippable && <button onClick={next} className="h-9 rounded-full px-3 text-sm font-medium text-page-text-muted hover:text-page-text">Skip for now</button>}
-            <button onClick={next} className={`${btn.primary} min-w-[120px]`}>{index === steps.length - 1 && role ? "Finish" : "Continue"}</button>
+            <button onClick={next} disabled={busy} className={`${btn.primary} min-w-[120px]`}>{busy ? "Saving…" : index === steps.length - 1 && role ? "Finish" : "Continue"}</button>
           </div>
         </div>
       </footer>
@@ -275,11 +297,11 @@ function Labeled({ label, hint, error, children }: { label: string; hint?: strin
   );
 }
 
-function RoleCard({ on, onPick, title, sub, art, glyph }: { on: boolean; onPick: () => void; title: string; sub: string; art: string; glyph: string }) {
+function RoleCard({ on, onPick, title, sub, art, icon }: { on: boolean; onPick: () => void; title: string; sub: string; art: string; icon: ReactNode }) {
   return (
     <button type="button" role="radio" aria-checked={on} onClick={onPick}
       className={`flex items-center gap-4 rounded-2xl border p-4 text-start transition-colors ${on ? "border-accent bg-accent/[0.06]" : "border-fg/[0.08] bg-card-bg hover:bg-fg/[0.03]"}`}>
-      <span className="grid size-12 shrink-0 place-items-center rounded-xl text-lg font-bold text-white" style={{ background: art }}>{glyph}</span>
+      <span className="relative grid size-12 shrink-0 place-items-center rounded-[14px] text-[26px] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),inset_0_-8px_16px_rgba(0,0,0,0.18),0_6px_16px_-6px_rgba(124,58,237,0.6)]" style={{ background: art }}>{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold text-page-text">{title}</span>
         <span className="text-[13px] text-page-text-muted">{sub}</span>

@@ -1,12 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { BanknoteIcon, LockIcon, PencilIcon, PlatformIcon, TelegramIcon } from "@/components/icons";
 import { Segments } from "@/components/segments";
 import { Select } from "@/components/pickers";
 import { BRAND_NAME } from "@/lib/brand";
 import type { Platform } from "@/lib/campaigns";
-import { me } from "@/lib/me";
+import { browserClient } from "@/lib/supabase/client";
+import { refreshMe, useMe } from "@/lib/use-me";
+import { nameOf, type Me } from "@/lib/me-types";
 
 type Tab = "profile" | "accounts" | "notifications";
 
@@ -15,6 +18,7 @@ const avatarBg =
 
 export function SettingsView() {
   const [tab, setTab] = useState<Tab>("profile");
+  const me = useMe();
   return (
     <div className="flex flex-col gap-4 px-4 py-4 tracking-display sm:px-5">
       <div className="scrollbar-hide min-w-0 overflow-x-auto">
@@ -29,44 +33,96 @@ export function SettingsView() {
           ]}
         />
       </div>
-      {tab === "profile" && <Profile />}
-      {tab === "accounts" && <Accounts />}
+      {!me ? (
+        <div className="h-[420px] animate-[skel_1.6s_ease-in-out_infinite] rounded-2xl bg-fg/[0.04]" />
+      ) : (
+        <>
+          {tab === "profile" && <Profile me={me} />}
+          {tab === "accounts" && <Accounts me={me} />}
+        </>
+      )}
       {tab === "notifications" && <Notifications />}
     </div>
   );
 }
 
-function Profile() {
+function Profile({ me }: { me: Me }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [bio, setBio] = useState("");
-  const [lang, setLang] = useState("English");
-  const [saved, setSaved] = useState({ bio: "", lang: "English", photo: null as string | null });
-  const [board, setBoard] = useState(true);
-  const dirty = bio !== saved.bio || lang !== saved.lang || photo !== saved.photo;
+  const p = me.profile;
+  const initial = { bio: p?.bio ?? "", lang: p?.language ?? "English" };
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [bio, setBio] = useState(initial.bio);
+  const [lang, setLang] = useState(initial.lang);
+  const [saved, setSaved] = useState(initial);
+  const [board, setBoard] = useState(p?.show_on_leaderboards ?? true);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [bank, setBank] = useState<{ bank: string; account_number: string } | null | undefined>(undefined);
+  const dirty = bio !== saved.bio || lang !== saved.lang || !!file;
+  const photo = preview ?? p?.avatar_url ?? null;
+
+  useEffect(() => {
+    browserClient().from("payout_accounts").select("bank, account_number").eq("profile_id", me.id).maybeSingle()
+      .then(({ data }) => setBank(data ?? null));
+  }, [me.id]);
+
+  const pick = (f?: File) => {
+    setMsg(null);
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(f.type)) return setMsg({ ok: false, text: "Use a PNG, JPG, WebP or GIF image." });
+    if (f.size > 5 * 1024 * 1024) return setMsg({ ok: false, text: "That image is over 5MB. Pick a smaller one." });
+    setFile(f);
+    setPreview(URL.createObjectURL(f));
+  };
+
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    const sb = browserClient();
+    let avatar_url = p?.avatar_url ?? null;
+    if (file) {
+      const ext = file.type.split("/")[1].replace("jpeg", "jpg");
+      const path = `${me.id}/avatar-${Date.now()}.${ext}`;
+      const up = await sb.storage.from("avatars").upload(path, file, { contentType: file.type });
+      if (up.error) { setBusy(false); return setMsg({ ok: false, text: "Couldn't upload that photo. Please try again." }); }
+      avatar_url = sb.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+    }
+    const { error } = await sb.from("profiles").update({ bio: bio.trim() || null, language: lang, avatar_url }).eq("id", me.id);
+    setBusy(false);
+    if (error) return setMsg({ ok: false, text: "Couldn't save your changes. Please try again." });
+    if (file && avatar_url) {
+      // Clear out earlier photos so only the current one is kept.
+      const keep = avatar_url.split("/avatars/")[1];
+      const { data: old } = await sb.storage.from("avatars").list(me.id);
+      const stale = (old ?? []).map((o) => `${me.id}/${o.name}`).filter((n) => n !== keep);
+      if (stale.length) await sb.storage.from("avatars").remove(stale);
+    }
+    setSaved({ bio, lang });
+    setFile(null);
+    setMsg({ ok: true, text: "Saved." });
+    void refreshMe();
+  };
+
+  const toggleBoard = async (v: boolean) => {
+    setBoard(v);
+    const { error } = await browserClient().from("profiles").update({ show_on_leaderboards: v }).eq("id", me.id);
+    if (error) { setBoard(!v); setMsg({ ok: false, text: "Couldn't update that setting." }); }
+  };
 
   return (
     <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
       <div className="surface flex w-full flex-col gap-4 self-start rounded-2xl p-4">
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) setPhoto(URL.createObjectURL(f));
-          }}
-        />
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
         <div className="flex items-center gap-4">
           <button type="button" aria-label="Edit profile photo" onClick={() => fileRef.current?.click()} className="relative size-16 shrink-0 cursor-pointer">
-            <span className="block size-full overflow-hidden rounded-full" style={photo ? { backgroundImage: `url(${photo})`, backgroundSize: "cover", backgroundPosition: "center" } : { background: avatarBg }} />
+            <span className="block size-full overflow-hidden rounded-full" style={photo ? { backgroundImage: `url("${photo}")`, backgroundSize: "cover", backgroundPosition: "center" } : { background: avatarBg }} />
             <span className="absolute -end-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-page-text text-page-bg ring-2 ring-page-bg">
               <PencilIcon className="size-3.5" />
             </span>
           </button>
           <div className="flex min-w-0 flex-col items-start gap-1.5">
-            <span className="text-sm font-medium text-page-text">{me.username}</span>
+            <span className="text-sm font-medium text-page-text">{p?.username ?? nameOf(me)}</span>
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
@@ -74,13 +130,13 @@ function Profile() {
             >
               Upload photo
             </button>
-            <span className="text-xs text-page-text-muted">Any image, up to 100MB</span>
+            <span className="text-xs text-page-text-muted">PNG, JPG, WebP or GIF, up to 5MB</span>
           </div>
         </div>
 
         <div className="flex flex-col gap-4">
           <Field label="Username" hint={`Your ${BRAND_NAME} username`}>
-            <Locked value={me.username} />
+            <Locked value={p?.username ?? "Not set"} />
           </Field>
           <Field label="Email">
             <Locked value={me.email} />
@@ -105,14 +161,15 @@ function Profile() {
               options={["English", "Nigerian Pidgin", "Yorùbá", "Hausa", "Igbo"].map((l) => ({ value: l, label: l }))} />
           </div>
         </div>
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-3">
+          {msg && <span role="status" className={`text-xs ${msg.ok ? "text-money" : "text-[#dc2626] dark:text-[#f87171]"}`}>{msg.text}</span>}
           <button
             type="button"
-            disabled={!dirty}
-            onClick={() => setSaved({ bio, lang, photo })}
+            disabled={!dirty || busy}
+            onClick={save}
             className="h-10 cursor-pointer rounded-full bg-page-text px-3.5 text-sm font-medium text-page-bg transition-[opacity,transform] hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-20"
           >
-            Save changes
+            {busy ? "Saving…" : "Save changes"}
           </button>
         </div>
         <button type="button" className="cursor-pointer self-start text-xs text-page-text-muted underline underline-offset-2 hover:text-page-text">
@@ -128,43 +185,50 @@ function Profile() {
               Your name, photo and earnings can appear on leaderboards anyone can see. Turn this off to show only your rank.
             </span>
           </div>
-          <Toggle on={board} onChange={setBoard} labelledBy="board-label" />
+          <Toggle on={board} onChange={toggleBoard} labelledBy="board-label" />
         </div>
         <ConnectCard
           icon={<TelegramIcon className="size-5 text-[#29a9eb]" />}
           title="Telegram"
           text="Get new campaign alerts on Telegram"
+          soon
         />
         <ConnectCard
           icon={<BanknoteIcon className="size-5 text-money" />}
           title="Bank account"
-          text="Connect your payout account to get paid in naira"
+          text={bank ? `${bank.bank} ····${bank.account_number.slice(-4)}` : bank === null ? "Add your payout account to get paid in naira" : "Checking…"}
+          href="/finance"
+          action={bank ? "Change" : "Add"}
         />
       </div>
     </div>
   );
 }
 
-const SOCIALS: { p: Platform; name: string; handle?: string }[] = [
-  { p: "tiktok", name: "TikTok", handle: "@clipper_ade" },
+const SOCIALS: { p: Platform; name: string }[] = [
+  { p: "tiktok", name: "TikTok" },
   { p: "instagram", name: "Instagram" },
   { p: "youtube", name: "YouTube" },
   { p: "x", name: "X" },
   { p: "facebook", name: "Facebook" },
 ];
 
-function Accounts() {
+function Accounts({ me }: { me: Me }) {
+  const claimed = me.profile?.claimed_socials ?? {};
   return (
     <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-      {SOCIALS.map((s) => (
-        <ConnectCard
-          key={s.p}
-          icon={<PlatformIcon platform={s.p} className="size-5 text-page-text" />}
-          title={s.name}
-          text={s.handle ? `Connected as ${s.handle}` : `Connect ${s.name} so views count automatically`}
-          connected={!!s.handle}
-        />
-      ))}
+      {SOCIALS.map((s) => {
+        const handle = claimed[s.p];
+        return (
+          <ConnectCard
+            key={s.p}
+            icon={<PlatformIcon platform={s.p} className="size-5 text-page-text" />}
+            title={s.name}
+            text={handle ? `@${handle.replace(/^@/, "")} added. Connect it so views count automatically.` : `Connect ${s.name} so views count automatically`}
+            soon
+          />
+        );
+      })}
     </div>
   );
 }
@@ -228,8 +292,7 @@ function Toggle({ on, onChange, labelledBy }: { on: boolean; onChange: (v: boole
   );
 }
 
-function ConnectCard({ icon, title, text, connected }: { icon: React.ReactNode; title: string; text: string; connected?: boolean }) {
-  const [done, setDone] = useState(!!connected);
+function ConnectCard({ icon, title, text, href, action = "Connect", soon }: { icon: React.ReactNode; title: string; text: string; href?: string; action?: string; soon?: boolean }) {
   return (
     <div className="surface flex items-center gap-3 rounded-2xl p-4">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-fg/[0.04]">{icon}</span>
@@ -237,15 +300,13 @@ function ConnectCard({ icon, title, text, connected }: { icon: React.ReactNode; 
         <span className="truncate text-sm font-medium text-page-text">{title}</span>
         <span className="text-xs break-words text-page-text-muted">{text}</span>
       </div>
-      {done ? (
-        <button type="button" onClick={() => setDone(false)} className="shrink-0 cursor-pointer rounded-full bg-fg/[0.06] px-3 py-1.5 text-xs font-medium text-page-text-muted transition-colors hover:bg-fg/[0.1]">
-          Disconnect
-        </button>
-      ) : (
-        <button type="button" onClick={() => setDone(true)} className="badge-accent shrink-0 cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 active:opacity-80">
-          Connect
-        </button>
-      )}
+      {soon ? (
+        <span className="shrink-0 rounded-full bg-fg/[0.06] px-3 py-1.5 text-xs font-medium text-page-text-muted">Coming soon</span>
+      ) : href ? (
+        <Link href={href} className="badge-accent shrink-0 rounded-full px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 active:opacity-80">
+          {action}
+        </Link>
+      ) : null}
     </div>
   );
 }

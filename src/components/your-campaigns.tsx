@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { JoinedCampaignCard } from "@/components/campaign-card";
 import { SearchIcon } from "@/components/icons";
-import { joinedCampaigns } from "@/lib/me";
+import type { Campaign } from "@/lib/campaigns";
 
-export function YourCampaigns() {
+export function YourCampaigns({ joinedCampaigns }: { joinedCampaigns: { campaign: Campaign; joinedDaysAgo: number }[] }) {
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase();
   const list = joinedCampaigns.filter(({ campaign: c }) => !needle || `${c.title} ${c.owner.name}`.toLowerCase().includes(needle));

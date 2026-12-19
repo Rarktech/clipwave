@@ -3,7 +3,7 @@ import { btn } from "@/components/brand-styles";
 import { Check, Faq } from "@/components/landing";
 import { EarningsCalculator } from "@/components/creators";
 import { CampaignCard } from "@/components/campaign-card";
-import { campaigns } from "@/lib/campaigns";
+import { getCampaigns } from "@/lib/data";
 import { BANKS } from "@/lib/account";
 import { naira } from "@/lib/format";
 import { CompassIcon, FilmIcon, ImagesIcon, LinkIcon, PencilIcon, UploadIcon, WalletIcon } from "@/components/icons";
@@ -11,7 +11,6 @@ import { BRAND_NAME } from "@/lib/brand";
 
 export const metadata = { title: `${BRAND_NAME} for creators - Get paid in naira for your views` };
 
-const liveBudget = campaigns.reduce((s, c) => s + (c.budget - c.paid), 0);
 
 const STEPS = [
   { Icon: CompassIcon, title: "Pick a campaign", body: "Browse live briefs from Nigerian brands, artists and shows. Join the ones that fit your page." },
@@ -44,7 +43,9 @@ const FAQ: [string, string][] = [
   ["Does Clipwave take a cut of my earnings?", "No. Brands pay our fee on top of their budget, so the rate you see on a campaign is what you earn."],
 ];
 
-export default function CreatorsPage() {
+export default async function CreatorsPage() {
+  const campaigns = await getCampaigns();
+  const liveBudget = campaigns.reduce((s, c) => s + (c.budget - c.paid), 0);
   return (
     <div className="min-h-screen overflow-x-hidden">
       <nav className="sticky top-0 z-30 bg-page-bg/85 backdrop-blur">
@@ -82,7 +83,7 @@ export default function CreatorsPage() {
             <Link href="/discover" className={`${btn.secondary} h-12 px-7 text-[15px]`}>Browse campaigns</Link>
           </div>
           <div className="mt-12 sm:mt-16">
-            <EarningsCalculator />
+            <EarningsCalculator campaigns={campaigns.slice(0, 4)} />
           </div>
         </section>
 
