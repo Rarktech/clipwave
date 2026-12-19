@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { btn } from "@/components/brand-styles";
-import { AnnouncementBar, Check, EmailForm, Faq } from "@/components/landing";
+import { AnnouncementBar, Check, Faq } from "@/components/landing";
+import { BrandHero } from "@/components/brand-hero";
+import { getCampaigns } from "@/lib/data";
 import { FeatureBento } from "@/components/landing-bento";
 import { Globe } from "@/components/globe";
 import { HowItWorks } from "@/components/how-it-works";
@@ -19,7 +21,9 @@ const FAQ: [string, string][] = [
   [`How much does ${BRAND_NAME} cost?`, "Launching is free. We take a 10% fee on the budget you spend, and nothing on unspent money."],
 ];
 
-export default function Landing() {
+export default async function Landing() {
+  const campaigns = await getCampaigns();
+  const pot = campaigns.reduce((n, c) => n + Math.max(0, c.budget - c.paid), 0);
   return (
     <div className="min-h-screen overflow-x-hidden">
       <AnnouncementBar />
@@ -42,25 +46,17 @@ export default function Landing() {
       </nav>
 
       <main className="px-4">
-        {/* Hero */}
-        <section className="mx-auto max-w-[980px] pt-14 text-center sm:pt-20">
-          <h1 className="text-[clamp(34px,7.4vw,52px)] font-bold leading-[0.95] tracking-[-0.03em] lg:text-[64px]">
-            Turn Nigerian creators into your <span className="text-accent-gradient">marketing team</span>
-          </h1>
-          <p className="mx-auto mt-5 max-w-[660px] text-base opacity-70 sm:text-[17px]">
-            Fund a campaign, set a rate per 1,000 views, and let hundreds of clippers post about your brand. You only pay for real, verified views — in naira.
-          </p>
-          <div className="relative mx-auto mt-10 aspect-video max-w-[860px] overflow-hidden rounded-[16px] sm:rounded-[22px]" style={{ background: "linear-gradient(135deg,#A855F7,#7C3AED 55%,#5B21B6)" }}>
-            <div className="absolute inset-0 grid place-items-center">
-              <span className="grid size-16 place-items-center rounded-full bg-white/20 backdrop-blur">
-                <span className="ml-1 size-0 border-y-[10px] border-l-[16px] border-y-transparent border-l-white" />
-              </span>
+        <BrandHero pot={pot} count={campaigns.length} />
+
+        {/* Who's running campaigns */}
+        <section className="relative mx-auto max-w-[1000px] text-center">
+          <p className="text-xs font-semibold tracking-[0.14em] text-page-text-muted uppercase">Campaigns live now from</p>
+          <div className="relative mt-5 overflow-hidden [mask-image:linear-gradient(to_right,transparent,#000_12%,#000_88%,transparent)]">
+            <div className="flex w-max animate-[clips-marquee_40s_linear_infinite] gap-12 pe-12 motion-reduce:animate-none">
+              {[...PARTNERS, ...PARTNERS, ...PARTNERS, ...PARTNERS].map((p, i) => (
+                <span key={i} aria-hidden={i >= PARTNERS.length || undefined} className="text-lg font-semibold tracking-display whitespace-nowrap text-page-text/35">{p}</span>
+              ))}
             </div>
-            <p className="absolute bottom-4 left-5 text-left text-sm font-semibold text-white sm:text-base">How {BRAND_NAME} works — 90 seconds</p>
-          </div>
-          <EmailForm />
-          <div className="mx-auto mt-12 grid max-w-[900px] grid-cols-3 gap-x-6 gap-y-4 md:grid-cols-6">
-            {PARTNERS.map((p) => <span key={p} className="text-sm font-semibold opacity-40">{p}</span>)}
           </div>
         </section>
 

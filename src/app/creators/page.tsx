@@ -2,7 +2,7 @@ import Link from "next/link";
 import { btn } from "@/components/brand-styles";
 import { Check, Faq } from "@/components/landing";
 import { EarningsCalculator } from "@/components/creators";
-import { CampaignCard } from "@/components/campaign-card";
+import { LiveCampaigns } from "@/components/live-campaigns";
 import { getCampaigns } from "@/lib/data";
 import { BANKS } from "@/lib/account";
 import { naira } from "@/lib/format";
@@ -87,25 +87,7 @@ export default async function CreatorsPage() {
           </div>
         </section>
 
-        {/* Live campaigns marquee */}
-        <section className="mt-24">
-          <div className="mx-auto flex max-w-[1100px] flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-[28px] font-bold tracking-display sm:text-[40px]">Live right now</h2>
-              <p className="mt-1 text-page-text-muted">{campaigns.length} campaigns paying today. New ones drop every week.</p>
-            </div>
-            <Link href="/discover" className={btn.secondary}>See all campaigns</Link>
-          </div>
-          <div className="group relative mt-8 -mx-4 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)]">
-            <div className="flex w-max gap-6 pr-6 animate-[clips-marquee_70s_linear_infinite] group-hover:[animation-play-state:paused] motion-reduce:animate-none">
-              {[...campaigns, ...campaigns].map((c, i) => (
-                <div key={i} className="shrink-0" aria-hidden={i >= campaigns.length}>
-                  <CampaignCard c={c} />
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
+        <LiveCampaigns campaigns={campaigns} />
 
         {/* How it works */}
         <section className="mx-auto mt-28 max-w-[1100px]">
